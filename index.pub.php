@@ -329,11 +329,18 @@
     ?>
     
     <!-- HERO -->
+    <?php if (!empty($hero_background_url)) { ?>
+    <!-- Banner image shown at full brightness and full width (never cropped), so any text designed into the image stays visible. -->
+    <div id="hero" class="d-print-none">
+        <img src="<?php echo htmlspecialchars($hero_background_url, ENT_QUOTES, 'UTF-8'); ?>" class="d-block w-100 h-auto" alt="<?php echo htmlspecialchars(strip_tags(html_entity_decode($_SESSION['contestName'], ENT_QUOTES, 'UTF-8')), ENT_QUOTES, 'UTF-8'); ?>">
+    </div>
+    <?php } else { ?>
     <div id="hero" class="layout-hero text-light d-flex align-items-center d-print-none">
         <section class="container-fluid shadow-text color-hero px-3">
             <header><?php echo $hero_inner; ?></header>
         </section>
     </div>
+    <?php } ?>
     <?php } ?>
 
     <div id="salutation" class="text-light bg-black pt-4 pb-3 d-print-none">
