@@ -347,6 +347,17 @@ if (((isset($_SERVER['HTTP_REFERER'])) && ($referrer['host'] == $_SERVER['SERVER
 	 */ 
 	elseif ($action == "publish") {
 
+		// Publishing results writes to the database, so restrict it to logged-in
+		// admins (userLevel 0 or 1), matching the guard used by the other
+		// privileged actions in this file. Without this, the action is reachable
+		// without authentication because its only other gate is a spoofable
+		// HTTP_REFERER check and it is triggered by a GET link (so it never passes
+		// through the POST-only CSRF check above).
+		if ((!isset($_SESSION['userLevel'])) || ($_SESSION['userLevel'] > 1)) {
+			header("Location: ".$base_url."403.php");
+			exit();
+		}
+
 		$db_conn->where('id', '1');
 		$result = $db_conn->update($prefix."preferences", array('prefsDisplayWinners' => 'Y', 'prefsWinnerDelay' => time()));
 
