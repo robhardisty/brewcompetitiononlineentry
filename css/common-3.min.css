@@ -43,6 +43,11 @@ a.anchor-offset {
     opacity: 1;
 }
 
+body.landing-page .reveal-element {
+    transform: none;
+    opacity: 1;
+}
+
 #scroll-indicator {
     position: fixed;
     bottom: 88px;
