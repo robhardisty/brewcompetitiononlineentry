@@ -43,6 +43,16 @@ a.anchor-offset {
     opacity: 1;
 }
 
+/* Landing page (section=default): show tiles immediately instead of hiding
+   them until the visitor scrolls. The reveal() scroll-watcher only runs on
+   the 'scroll' event (never on load), so without this the landing tiles stay
+   at opacity:0 until the first scroll. Scoped to body.landing-page so the
+   scroll-in fade still works on every other page. */
+body.landing-page .reveal-element {
+    transform: none;
+    opacity: 1;
+}
+
 #scroll-indicator {
     position: fixed;
     bottom: 88px;

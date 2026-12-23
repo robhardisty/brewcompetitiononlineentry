@@ -255,7 +255,7 @@
 
 ?>
 
-<body data-bs-spy="scroll" data-bs-target="#site-nav">
+<body data-bs-spy="scroll" data-bs-target="#site-nav"<?php if ($section == "default") echo ' class="landing-page"'; ?>>
 
 <style>
 
@@ -274,7 +274,7 @@
     <a href="#home"><i class="fas fa-2x fa-chevron-circle-up"></i></a>
 </div>
 
-<?php if (($section == "default") || ($section == "past-winners")) { ?>
+<?php if ($section == "past-winners") { // Landing page (default) no longer needs the scroll hint: its tiles now show immediately. ?>
 <!-- Scroll indicator -->
 <div id="scroll-indicator" class="bounce text-center p-2 bg-white border-1 rounded bg-opacity-50">
     <div class="text-scroll text-purple"><strong><?php echo $label_scroll; ?></strong></div>
