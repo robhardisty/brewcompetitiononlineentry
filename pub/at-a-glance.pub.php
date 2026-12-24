@@ -152,7 +152,11 @@ if ($entry_window_open == 1) {
 	}
 
 	else {
-		$button1 = array("text" => $label_log_in_to_enter, "link" => "");
+		// Logged-out visitors: no "Log In to Enter" button here. The prominent
+		// Register / Log In band at the top of the landing page handles that now,
+		// so a disabled button on this tile would just be redundant/confusing.
+		// The tile still shows the entry-window open/close dates and status above.
+		$button1 = array();
 	}
 
 	$glance_entry_reg = array(
