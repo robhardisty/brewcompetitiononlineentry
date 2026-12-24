@@ -120,16 +120,13 @@
         
         else {
 
+            // Logged-in visitors get the "Welcome, <name>!" greeting. The former
+            // "Thank you for your interest in the <comp> presented by <host>..." lead line
+            // has been removed entirely - the competition name is already in the banner, and
+            // logged-out visitors get the Register / Log In call-to-action band instead.
             if ($logged_in) {
-                $salutation .= sprintf("<p class='landing-page-salutation animate__animated animate__fadeInDown animate__delay-3s'>%s %s!</p>",$default_page_text_006,$_SESSION['brewerFirstName']); 
+                $salutation .= sprintf("<p class='landing-page-salutation animate__animated animate__fadeInDown animate__delay-3s'>%s %s!</p>",$default_page_text_006,$_SESSION['brewerFirstName']);
             }
-            $salutation .= "<p class='lead landing-page-salutation fw-light animate__animated animate__fadeInUp animate__delay-5s'><small>";
-            $salutation .= sprintf("%s %s %s ",$default_page_text_022, $_SESSION['contestName'], $default_page_text_023);
-            if ($_SESSION['contestHostWebsite'] != "") $salutation .= sprintf("<a class='hide-loader' href='%s' target='_blank'>%s</a>",$_SESSION['contestHostWebsite'],$_SESSION['contestHost']);
-            else $salutation .= $_SESSION['contestHost'];
-            if (!empty($_SESSION['contestHostLocation'])) $salutation .= sprintf(", %s",$_SESSION['contestHostLocation']);
-            $salutation .= ".";
-            $salutation .= "</small></p>";
 
         }
 
@@ -348,6 +345,22 @@
             <?php echo $salutation; ?>
         </section>
     </div>
+
+    <?php // GET STARTED CTA: prominent Register / Log In prompt for logged-out visitors on the landing page,
+          // placed directly under the banner (above the fold) so new users aren't hunting for the top-right Log In link.
+    if ((!$logged_in) && ($section == "default")) { ?>
+    <div id="welcome-cta" class="text-light bg-black pb-4 d-print-none">
+        <section class="<?php echo $container_main; ?>">
+            <div class="text-center pb-2">
+                <p class="lead mb-3"><?php echo (isset($default_page_text_cta)) ? $default_page_text_cta : "New to the competition? Create an account to enter &mdash; or log in to manage your entries."; ?></p>
+                <div class="d-flex flex-column flex-sm-row gap-3 justify-content-center">
+                    <a href="<?php echo build_public_url("register","entrant","default","default",$sef,$base_url,"default"); ?>" class="btn btn-primary btn-lg px-5"><i class="fa fa-user-plus me-2"></i><?php echo $label_register; ?></a>
+                    <a href="" data-bs-toggle="modal" data-bs-target="#login-modal" class="btn btn-outline-light btn-lg px-5 hide-loader"><i class="fa fa-right-to-bracket me-2"></i><?php echo $label_log_in; ?></a>
+                </div>
+            </div>
+        </section>
+    </div>
+    <?php } ?>
 
     <?php } ?>
 
