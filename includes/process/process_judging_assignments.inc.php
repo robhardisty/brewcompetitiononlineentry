@@ -21,17 +21,23 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 			//exit;
 
 			foreach ($_POST['random'] as $random) {
-				
+
 				$roles = array();
 				$assignRoles = "";
 				$roles_only_update = FALSE;
+
+				// Flight-level Lead Judge (Traditional mode). When the Lead Judge
+				// box is checked for this row, stamp the 'LJ' role onto the flight
+				// assignment written below; unchecked leaves the role blank, which
+				// clears any prior LJ on that row.
+				if (!empty($_POST['lead_judge'.$random])) $assignRoles = "LJ";
 
 				/*
 				// Activate for Roles
 				if (!empty($_POST['head_judge'.$random])) $roles[] = $_POST['head_judge'.$random];
 				if (!empty($_POST['lead_judge'.$random])) $roles[] = $_POST['lead_judge'.$random];
 				if (!empty($_POST['minibos_judge'.$random])) $roles[] = $_POST['minibos_judge'.$random];
-				if (!empty($roles)) $assignRoles = implode(", ",$roles);		
+				if (!empty($roles)) $assignRoles = implode(", ",$roles);
 
 				if ((!isset($_POST['unassign'.$random])) && (($_POST['rolesPrevDefined'.$random] == 1) || ($_POST['rolesPrevDefined'.$random] == 0)) && (!empty($assignRoles))) $roles_only_update = TRUE;
 				elseif ((!isset($_POST['unassign'.$random])) && ($_POST['rolesPrevDefined'.$random] == 1) && (empty($assignRoles))) $roles_only_update = TRUE;
@@ -99,6 +105,22 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 					}
 
 				} // end if (($unassign == 0) && ((isset($_POST['assignFlight'.$random])) && ($_POST['assignFlight'.$random] > 0)))
+
+				// One Lead Judge per flight: if this judge was just made Lead
+				// Judge, strip the LJ role from any OTHER judge on the same
+				// table/round/flight. Only rows whose role is exactly 'LJ' are
+				// touched, so a Head Judge (HJ) designation is never disturbed.
+				if (($assignRoles == "LJ") && ((isset($_POST['assignFlight'.$random])) && ($_POST['assignFlight'.$random] > 0))) {
+
+					$update_table = $prefix."judging_assignments";
+					$db_conn->where ('assignTable', sterilize($_POST['assignTable'.$random]));
+					$db_conn->where ('assignRound', sterilize($_POST['assignRound'.$random]));
+					$db_conn->where ('assignFlight', sterilize($_POST['assignFlight'.$random]));
+					$db_conn->where ('bid', sterilize($_POST['bid'.$random]), '!=');
+					$db_conn->where ('assignRoles', 'LJ');
+					$result = $db_conn->update ($update_table, array('assignRoles' => null));
+
+				} // end one-Lead-Judge-per-flight enforcement
 
 				if (($unassign > 0) && ((isset($_POST['assignFlight'.$random])) && ($_POST['assignFlight'.$random] > 0))) {
 

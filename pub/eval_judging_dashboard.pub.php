@@ -30,6 +30,7 @@ if (TESTING) {
 	
 $eval_place = "";
 $eval_places = array();
+$consensus_reference_scores = array();
 
 foreach ($eval_scores as $key => $value) {
 	
@@ -42,7 +43,16 @@ foreach ($eval_scores as $key => $value) {
 
 		$score = $value['judge_score'];
 		if (!empty($score)) $judge_score[] = $score;
-		
+
+		// Reference for the Lead/Head Judge entering the consensus: each judge's
+		// own component-total score for this entry (same number the score-spread
+		// check above uses), labelled with the judge. Shown beside the consensus
+		// field so both individual scores are in front of them as they decide.
+		if (!empty($score)) $consensus_reference_scores[] = array(
+			"judge" => $value['judge_id'],
+			"score" => $score
+		);
+
 	}
 
 }
@@ -53,33 +63,18 @@ if (!empty($judge_score)) {
 	$min_score = min($judge_score);
 
 	if (($max_score - $min_score) > $_SESSION['jPrefsScoreDispMax']) {
-		$notes .= "<div class=\"text-danger mb-1\"><strong>".$evaluation_info_036."</strong></div>";
+		$notes .= "<div class=\"text-danger mb-1 scoring-flag\"><strong>".$evaluation_info_036."</strong></div>";
+		$table_has_blocking_flags = TRUE; // gates "Mini-BoS Done" (see eval_dashboard)
 	}
 
 }
 
 if ((!empty($assigned_score)) && (count($assigned_score) > 1)) {
 	
-	if (count(array_unique($assigned_score)) === 1) $notes .= "<div class=\"text-success mb-1\">".$evaluation_info_026."<br>".$label_assigned_score.": ".$assigned_score[0]."</div>";
-	
-	else {
-		$notes .= "<div class=\"text-danger mb-1\"><strong>".$evaluation_info_017."<br>";
-		$notes .= $label_recorded_scores.": ";
-		$notes .= rtrim(display_array_content($assigned_score,2),", ");
-		$notes .= "</strong></div>";
-
-		if ($score_previous) {
-			$assigned_score_mismatch[] = array(
-				"table_id" => $tbl_id,
-				"table_name" => $tbl_num_disp." - ".$tbl_name_disp,
-				"id" => $row_entries['id'],
-				"brewJudgingNumber" => $number,
-				"brewCategorySort" => $row_entries['brewCategorySort'],
-				"brewSubCategory" => $row_entries['brewSubCategory'],
-				"brewStyle" => $row_entries['brewStyle']
-			);
-		}
-	}
+	// Both judges have scored this entry - confirm completion. We no longer
+	// compare the two totals for a "match": the single consensus score is the
+	// Lead Judge's responsibility, entered separately in the field below.
+	$notes .= "<div class=\"text-success mb-1\">".$evaluation_info_026."</div>";
 }
 
 if (!$queued) {
@@ -119,38 +114,54 @@ if ($score_previous) {
 	
 }
 
-// Mini BOS
-$mini_bos_count_flag = FALSE;
-$mini_bos_count = 0;
-$eval_count = 0;
+// Mini BOS. The per-judge Mini-BoS indicator was removed from the scoresheet - the
+// flight Lead Judge now sets the single official Mini-BoS flag here on the dashboard
+// (judging_scores.scoreMiniBOS, which drives the radios below via $mbos_checked_*).
+// So the old "not all judges agreed" cross-check no longer applies. These two stay
+// as empty strings because the Mini-BoS label/radios still concatenate them.
 $mini_bos_alert_css = "";
 $mini_bos_alert_icon = "";
-$mini_bos_checked_yes = "";
-$mini_bos_checked_no = "";
 
+// $score_previous_other means this entry has at least one other judge's evaluation,
+// and is used throughout the rest of this include - still set it here.
 foreach ($eval_scores as $key => $value) {
-
 	if ($value['eid'] == $row_entries['id']) {
 		$score_previous_other = TRUE;
-		$eval_count++;
-		$mini_bos_count += $value['mini_bos'];
 	}
-	
 }
 
-if (($mini_bos_count > 0) && ($eval_count > $mini_bos_count)) $mini_bos_count_flag = TRUE;
+// Head Judge sees the full table; a flight Lead Judge (Traditional mode)
+// sees only entries in their own flight. Both get the Mini-BoS control
+// below so the flight's Lead Judge can advance entries without every judge
+// opening each scoresheet. The Place dropdown stays Head-Judge-only - flight
+// leads advance entries to the mini-BOS, they don't award places.
+$is_head_judge = (strpos($row_table_assignments['assignRoles'], "HJ") !== false);
+$is_flight_lead = ((!$queued) && (isset($user_flight)) && ($user_flight) && (strpos($row_table_assignments['assignRoles'], "LJ") !== false));
 
-if ($mini_bos_count_flag) {
-	$mini_bos_alert_css = "text-danger";
-	$mini_bos_alert_icon = " <i class=\"fa fa-exclamation-triangle\"></i>";
+// Consensus workflow: the entry's current OFFICIAL values (judging_scores),
+// used to pre-fill the consensus-score field and the Mini-BoS radio state.
+$consensus_data = explode("^", score_entry_data($row_entries['id']));
+$consensus_score = (isset($consensus_data[3])) ? $consensus_data[3] : "";
+$consensus_minibos = ((isset($consensus_data[5])) && ($consensus_data[5] == "1")) ? "1" : "0";
+$mbos_checked_yes = ($consensus_minibos == "1") ? "checked" : "";
+$mbos_checked_no  = ($consensus_minibos == "1") ? "" : "checked";
+
+// Integrity flag: a consensus score is validated against the judges' totals when
+// the Lead Judge enters it, but a judge can edit their own score afterwards and
+// push the stored consensus outside that range. We don't block the edit; instead
+// we warn here (non-blocking) so the Lead Judge re-confirms the consensus. Only
+// when a consensus exists and at least two judges have scored this entry.
+if (($consensus_score !== "") && (is_numeric($consensus_score)) && (count($judge_score) >= 2)) {
+	$cs_val = (float) $consensus_score;
+	$cs_lo  = min($judge_score);
+	$cs_hi  = max($judge_score);
+	if (($cs_val < $cs_lo) || ($cs_val > $cs_hi)) {
+		$notes .= "<div id=\"consensus-flag-".$row_entries['id']."\" class=\"text-danger mb-1 scoring-flag\"><strong><i class=\"fa fa-exclamation-triangle\"></i> Consensus score ".intval($cs_val)." is outside the judges' scores (".intval($cs_lo)."&ndash;".intval($cs_hi)."). Please re-confirm.</strong></div>";
+		$table_has_blocking_flags = TRUE; // gates "Mini-BoS Done" (see eval_dashboard)
+	}
 }
 
-if ($mini_bos_count == 0) $mini_bos_checked_no = "CHECKED";
-if ($mini_bos_count > 0) {
-	if ($eval_count == $mini_bos_count) $mini_bos_checked_yes = "CHECKED";
-}
-
-if (($judging_open) && (strpos($row_table_assignments['assignRoles'], "HJ") !== false)) {
+if (($judging_open) && (($is_head_judge) || ($is_flight_lead))) {
 
 	if ($score_previous_other) {
 
@@ -158,6 +169,9 @@ if (($judging_open) && (strpos($row_table_assignments['assignRoles'], "HJ") !== 
 
 		// save_column('".$ajax_url."','evalPlace','evaluation','".$row_entries['id']."','','','','','eval-place-ajax-".$row_entries['id']."');
 		// select_place_multi('".$base_url."','evalPlace','evaluation','".$row_entries['id']."','eval-place-choose-".$tbl_id."','','','','eval-place-ajax-".$row_entries['id']."');
+
+		// Place awarding is a Head Judge responsibility only.
+		if ($is_head_judge) {
 
 		$actions .= "<div class=\"row\">";
 		$actions .= "<div class=\"col col-lg-5 col-md-7 col-sm-12\">";
@@ -197,6 +211,36 @@ if (($judging_open) && (strpos($row_table_assignments['assignRoles'], "HJ") !== 
 		$actions .= "</div>";
 		$actions .= "</div>";
 
+		} // end if ($is_head_judge) - Place dropdown
+
+		// Reference: each judge's own score for this entry, so the Lead/Head Judge
+		// can see both individual numbers while entering the one consensus score.
+		if (!empty($consensus_reference_scores)) {
+			$ref_bits = array();
+			foreach ($consensus_reference_scores as $ref) {
+				if ((!empty($ref['judge'])) && ($ref['judge'] == $_SESSION['user_id'])) $ref_judge = "You";
+				elseif (!empty($ref['judge'])) $ref_judge = judge_display_name($ref['judge']);
+				else $ref_judge = $label_judge;
+				$ref_bits[] = "<span class=\"text-nowrap\">".htmlspecialchars($ref_judge, ENT_QUOTES, 'UTF-8').": <strong>".intval($ref['score'])."</strong></span>";
+			}
+			$actions .= "<div class=\"row mb-1\">";
+			$actions .= "<div class=\"col col-lg-5 col-md-7 col-sm-12 small text-muted\">".$label_judge_score."</div>";
+			$actions .= "<div class=\"col col-lg-7 col-md-5 col-sm-12 small\">".implode(" &middot; ", $ref_bits)."</div>";
+			$actions .= "</div>";
+		}
+
+		// Consensus score (Lead Judge / Head Judge) - the official final score the
+		// entrant sees. Written straight to judging_scores via the secure endpoint.
+		$actions .= "<div class=\"row mb-2\">";
+		$actions .= "<div class=\"col col-lg-5 col-md-7 col-sm-12\">Consensus Score</div>";
+		$actions .= "<div class=\"col col-lg-7 col-md-5 col-sm-12\">";
+		$actions .= "<div style=\"margin-bottom:5px;\" id=\"consensus-score-".$row_entries['id']."-scoreEntry-form-group\">";
+		$actions .= "<input type=\"number\" min=\"0\" max=\"50\" step=\"1\" class=\"form-control form-control-sm\" style=\"max-width:110px;display:inline-block;\" id=\"consensus-score-".$row_entries['id']."\" data-table=\"".$tbl_id."\" value=\"".$consensus_score."\" onchange=\"save_consensus('".$ajax_url."','scoreEntry','".$row_entries['id']."',this.value,'consensus-score-".$row_entries['id']."')\">";
+		$actions .= "<span class=\"ms-2\" id=\"consensus-score-".$row_entries['id']."-scoreEntry-status\"></span>";
+		$actions .= "<span id=\"consensus-score-".$row_entries['id']."-scoreEntry-status-msg\"></span>";
+		$actions .= "</div>";
+		$actions .= "</div>";
+		$actions .= "</div>";
 
 		// Mini-BOS
 		$actions .= "<div class=\"row mb-3\">";
@@ -207,24 +251,18 @@ if (($judging_open) && (strpos($row_table_assignments['assignRoles'], "HJ") !== 
 		
 		$actions .= "<div class=\"col col-lg-7 col-md-5 col-sm-12\">";
 		$actions .= "<div class=\"form-check form-check-inline\">";
-		$actions .= "<input class=\"form-check-input\" type=\"radio\" name=\"evalMiniBOS".$row_entries['id']."\" value=\"1\" onclick=\"save_column('".$ajax_url."','evalMiniBOS','evaluation','".$row_entries['id']."','1','default','default','default','eval-mbos-ajax-".$row_entries['id']."','value')\" ".$mini_bos_checked_yes.">";
+		$actions .= "<input class=\"form-check-input\" type=\"radio\" name=\"scoreMiniBOS".$row_entries['id']."\" value=\"1\" onclick=\"save_consensus('".$ajax_url."','scoreMiniBOS','".$row_entries['id']."','1','eval-mbos-ajax-".$row_entries['id']."')\" ".$mbos_checked_yes.">";
 		$actions .= "<label class=\"form-check-label ".$mini_bos_alert_css."\">".$label_yes."</label>";
 		$actions .= "</div>"; // end form-check-inline
 		$actions .= "<div class=\"form-check form-check-inline\">";
-		$actions .= "<input class=\"form-check-input\" type=\"radio\" name=\"evalMiniBOS".$row_entries['id']."\" value=\"0\" onclick=\"save_column('".$ajax_url."','evalMiniBOS','evaluation','".$row_entries['id']."','0','default','default','default','eval-mbos-ajax-".$row_entries['id']."','value')\" ".$mini_bos_checked_no.">";
+		$actions .= "<input class=\"form-check-input\" type=\"radio\" name=\"scoreMiniBOS".$row_entries['id']."\" value=\"0\" onclick=\"save_consensus('".$ajax_url."','scoreMiniBOS','".$row_entries['id']."','0','eval-mbos-ajax-".$row_entries['id']."')\" ".$mbos_checked_no.">";
 		$actions .= "<label class=\"radio-inline ".$mini_bos_alert_css."\">".$label_no."</label>";
 		$actions .= "</div>"; // end form-check-inline
 		$actions .= "<div class=\"mb-1\">";
-		$actions .= "<span id=\"eval-mbos-ajax-".$row_entries['id']."-evalMiniBOS-status\"></span> ";
-		$actions .= "<span id=\"eval-mbos-ajax-".$row_entries['id']."-evalMiniBOS-status-msg\"></span> ";
+		$actions .= "<span id=\"eval-mbos-ajax-".$row_entries['id']."-scoreMiniBOS-status\"></span> ";
+		$actions .= "<span id=\"eval-mbos-ajax-".$row_entries['id']."-scoreMiniBOS-status-msg\"></span> ";
 		$actions .= "</div>";
 		$actions .= "</div>"; // end coluumn
-
-		if ($mini_bos_count_flag) {
-			$actions .= "<div id=\"eval-mbos-ajax-".$row_entries['id']."-evalMiniBOS-hide\" class=\"col col-sm-12 mt-1 mb-1\">";
-			$actions .= "<span class=\"small ".$mini_bos_alert_css."\">".$mini_bos_alert_icon." Not all judges indicated this entry advanced to the mini-BOS round. Please verify and select Yes or No above.</span>";
-			$actions .= "</div>";
-		}
 
 		$actions .= "</div>"; // end row
 
@@ -308,11 +346,11 @@ elseif ($scored_by_user) {
 		$actions .= "<div class=\"d-grid gap-1 mb-2\">";
 		
 		if (!$disable_add_edit) {
-    		$actions .= "<a onclick=\"localStorage.clear();\" class=\"btn btn-sm btn-dark\" href=\"".$edit_link."\">".$label_edit;
+    		$actions .= "<a onclick=\"localStorage.clear();\" class=\"btn btn-sm btn-dark\" href=\"".$edit_link."\">".$label_edit_my_eval;
     		$actions .= "</a>";
     	}
 		
-		$actions .= "<a style=\"word-wrap:break-word;\" data-fancybox data-type=\"iframe\" class=\"btn btn-sm btn-secondary modal-window-link hide-loader\" href=\"".$view_link."\">";
+		$actions .= "<a style=\"word-wrap:break-word;color:#fff;\" data-fancybox data-type=\"iframe\" class=\"btn btn-sm btn-secondary modal-window-link hide-loader\" href=\"".$view_link."\">";
 		if (strpos($row_table_assignments['assignRoles'], "HJ") !== false) $actions .= $label_view_my_eval;
 		else $actions .= $label_view;
 		$actions .= "</a>";
@@ -323,21 +361,22 @@ elseif ($scored_by_user) {
 
 	else {
 		$actions .= "<div class=\"d-grid gap-1 mb-2\">";
-		$actions .= "<a data-fancybox data-type=\"iframe\" class=\"btn btn-sm btn-secondary modal-window-link hide-loader\" href=\"".$view_link."\">".$label_view;
+		$actions .= "<a style=\"color:#fff;\" data-fancybox data-type=\"iframe\" class=\"btn btn-sm btn-secondary modal-window-link hide-loader\" href=\"".$view_link."\">".$label_view;
 		$actions .= "</a>";
 		$actions .= "</div>";
 	}
 
-	$actions .= "<div class=\"text-center\">";
-	$actions .= "<small>".$label_your_score.": ".$score."</small>";
-	$actions .= "</div>";
-	
-	if (!empty($user_submitted_eval['evalFinalScore'])) {
+	// This is a regular (non-Lead, non-Head) judge who has scored the entry. The
+	// Lead/Head reference row and Consensus field aren't shown to them, so surface
+	// the score they themselves gave. ($score is this user's own component total,
+	// computed above.) Lead/Head Judges already see their own number in the
+	// reference row ("You: NN"), so the standalone line would just be redundant.
+	if ((isset($score)) && (!$is_head_judge) && (!$is_flight_lead)) {
 		$actions .= "<div class=\"text-center\">";
-		$actions .= "<small>".$label_your_assigned_score.": ".$user_submitted_eval['evalFinalScore']."</small>";
+		$actions .= "<small>".$label_your_score.": <strong>".intval($score)."</strong></small>";
 		$actions .= "</div>";
 	}
-	
+
 	if ($judging_open) $notes .= " ".$evaluation_info_006;
 
 }
@@ -388,14 +427,7 @@ else {
 		
 		if (($score_previous_other) && ($scored_by_user)) {
 			
-			if (count(array_unique($assigned_score)) === 1) $notes .= "<div class=\"text-success mb-1\">".$evaluation_info_026."<br>".$label_assigned_score.": ".$assigned_score[0]."</div>";
-			
-			else {
-				$notes .= "<div class=\"text-danger mb-1\"><strong>".$evaluation_info_017."<br>";
-				$notes .= $label_recorded_scores.": ";
-				$notes .= rtrim(display_array_content($assigned_score,2),", ");
-				$notes .= "</strong></div>";
-			}
+			$notes .= "<div class=\"text-success mb-1\">".$evaluation_info_026."</div>";
 
 		}
 
@@ -412,7 +444,7 @@ if (($judging_open) && (strpos($row_table_assignments['assignRoles'], "HJ") !== 
 				$score_previous = $value['judge_score'];
 				$view_link = $base_url."includes/output.inc.php?section=evaluation&amp;go=default&amp;id=".$score_previous_id."&amp;tb=1";
 				$actions .= "<div class=\"d-grid\" style=\"margin-top: 5px;\">";
-				$actions .= "<a style=\"word-wrap:break-word;\" data-fancybox data-type=\"iframe\" class=\"btn btn-sm btn-dark modal-window-link hide-loader\" href=\"".$view_link."\">";
+				$actions .= "<a style=\"word-wrap:break-word;color:#fff;\" data-fancybox data-type=\"iframe\" class=\"btn btn-sm btn-dark modal-window-link hide-loader\" href=\"".$view_link."\">";
 				$actions .= $label_view_other_judge_eval;
 				$actions .= " (";
 				$actions .= $label_score.": ".$score_previous;

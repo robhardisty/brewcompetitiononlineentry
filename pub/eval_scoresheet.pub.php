@@ -263,6 +263,22 @@ if (!empty($query_style)) {
 
 if ($totalRows_entry_info > 0) {
   $judge_scores = eval_exits($row_entry_info['id'],"judge_scores",$dbTable);
+
+  // Exclude THIS judge's own already-saved total from the score-range comparison
+  // while editing (same reasoning as the consensus_scores exclusion below, GitHub
+  // #1469). Otherwise the judge's stale stored total stays in the set, so as they
+  // retype their score the live range check (and the "Judge Score(s)" reference)
+  // compare against their own old value instead of only the other judge's -
+  // producing a false "Score Range Caution." Remove a single matching occurrence.
+  if (($action == "edit") && (isset($row_eval))) {
+    $my_total = (int)$row_eval['evalAromaScore'] + (int)$row_eval['evalAppearanceScore'] + (int)$row_eval['evalFlavorScore'] + (int)$row_eval['evalMouthfeelScore'] + (int)$row_eval['evalOverallScore'];
+    $my_key = array_search((string)$my_total, $judge_scores, true);
+    if ($my_key !== false) {
+      unset($judge_scores[$my_key]);
+      $judge_scores = array_values($judge_scores);
+    }
+  }
+
   if ($action == "add") $flight_count_info = flight_count_info($id,0);
   if ($action == "edit") $flight_count_info = flight_count_info($eid,0);
 
@@ -704,14 +720,8 @@ if ($entry_found) {
     $sticky_score_tally .= "</div>";
     $sticky_score_tally .= "</section>";
 
-    $sticky_score_tally .= "<section class=\"row small\">";
-    $sticky_score_tally .= "<div class=\"col-10\">";
-    $sticky_score_tally .= "<i id=\"score-icon-consensus-status\" class=\"fa fa-fw text-danger fa-times-circle me-1\"></i>".truncate($label_assigned_score,"10","");
-    $sticky_score_tally .= "</div>";
-    $sticky_score_tally .= "<div class=\"col-2 text-end\">";
-    $sticky_score_tally .= "<span id=\"score-consensus-status\"></span>";
-    $sticky_score_tally .= "</div>";
-    $sticky_score_tally .= "</section>";
+    // (The per-judge "Consensus Score" tally row was removed along with its field;
+    // the consensus score now lives only on the Lead Judge's dashboard.)
 
   }
 
@@ -736,11 +746,9 @@ if ($entry_found) {
     // if (!empty($other_judge_consensus_scores)) $sticky_score_tally .= "<br><small>".$other_judge_consensus_scores."</small>";
     // if (!empty($my_consensus_score)) $sticky_score_tally .= "<br><small>".$my_consensus_score."</small>";
     $sticky_score_tally .= "</p>";
-    $sticky_score_tally .= "<p class=\"mt-3 mb-0 pb-1 lh-sm\">";
-    $sticky_score_tally .= sprintf("<i id=\"consensus-status-icon\" class=\"fa fa-chevron-circle-right\"></i> <span id=\"consensus-status-msg\"><strong>%s</strong></span>",$label_consensus_status);
-    if (!empty($my_consensus_score)) $sticky_score_tally .= "<br><small>".$my_consensus_score."</small>";
-    if (!empty($other_judge_consensus_scores)) $sticky_score_tally .= "<br><small>".$other_judge_consensus_scores."</small>";
-    $sticky_score_tally .= "</p>";
+    // The per-judge "Consensus Status" paragraph was removed: there is no consensus
+    // entry on the judge scoresheet anymore (the flight Lead Judge enters the single
+    // consensus score on the dashboard). The score-range status above still applies.
   }
 
 
@@ -1071,12 +1079,13 @@ if ($entry_found) {
 </div>
 <?php } ?>
 
-<div class="mb-3">
-  <label class="form-label" for="evalFinalScore"><strong><?php echo $label_assigned_score; ?></strong></label>
-  <input type="number" min="5" max="50" name="evalFinalScore" id="evalFinalScore" class="form-control" placeholder="" data-error="<?php echo $evaluation_info_068; ?>" value="<?php if ($action == "edit") echo $row_eval['evalFinalScore']; ?>" onblur="checkConsensus(consensusScores)" required>
-  <div class="help-block small"><?php echo $evaluation_info_053; ?></div>
-  <div class="help-block small invalid-feedback text-danger"></div>
-</div>
+<?php
+/* The per-judge "Consensus Score" (evalFinalScore) field was removed: the single
+ * consensus score is entered only by the flight Lead Judge on the dashboard
+ * (judging_scores.scoreEntry). Each judge enters component scores only; their own
+ * total is recorded automatically as the sum of those components on save. See
+ * eval/process.eval.php. */
+?>
 
 <!-- Scoring Guide -->
 <label class="form-check-label mb-2" for="evalMiniBOS"><strong>Scoring Guide</strong></label>
@@ -1137,12 +1146,18 @@ if ($entry_found) {
   </div>
 </section>
 
-<!-- Mini-BOS -->
+<!-- Mini-BOS status (informational, read-only) -->
+<?php
+// The flight Lead Judge now sets the official Mini-BoS advancement from the judging
+// dashboard, not on the individual scoresheet - so this is read-only here. Reflect
+// the entry's current OFFICIAL status (judging_scores.scoreMiniBOS, index 5 of
+// score_entry_data). It stays "No" until the Lead Judge advances the entry.
+$entry_minibos_data = (function_exists('score_entry_data')) ? explode("^", score_entry_data($eid)) : array();
+$entry_minibos_yes  = ((isset($entry_minibos_data[5])) && ($entry_minibos_data[5] == "1"));
+?>
 <div class="mb-3">
-  <label class="form-check-label" for="evalMiniBOS"><strong><?php echo $label_mini_bos; ?></strong></label>
-  <div class="form-check">
-    <input class="form-check-input" type="checkbox" name="evalMiniBOS" id="evalMiniBOS" value="1" <?php if (($action == "edit") && ($row_eval['evalMiniBOS'] == 1)) echo "checked"; ?>> <?php echo $evaluation_info_054; ?>
-  </div>
+  <label class="form-check-label"><strong><?php echo $label_mini_bos; ?></strong></label>
+  <div class="text-muted"><?php echo $label_advanced_minibos; ?>: <strong><?php echo ($entry_minibos_yes) ? $label_yes : $label_no; ?></strong></div>
 </div>
 
 <!-- Minimum Words Warning -->

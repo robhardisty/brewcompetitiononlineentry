@@ -2994,6 +2994,7 @@ function display_place($place,$method) {
 			case "4": $place = addOrdinalNumberSuffix($place); break;
 			case "5":
 			case "HM": $place = "HM"; break;
+			case "6": $place = "Top 6 - Adv to Final"; break;
 		default: $place = "N/A";
 		}
 	}
@@ -3006,6 +3007,7 @@ function display_place($place,$method) {
 			case "4": $place = "<span class='fa fa-lg fa-trophy text-purple'></span> ".addOrdinalNumberSuffix($place); break;
 			case "5":
 			case "HM": $place = "<span class='fa fa-lg fa-trophy text-forest-green'></span> HM"; break;
+			case "6": $place = "<span class='fa fa-lg fa-angle-double-up text-info'></span> Top 6 - Adv to Final"; break;
 			default: $place = "N/A";
 			}
 	}
@@ -3018,6 +3020,7 @@ function display_place($place,$method) {
 			case "4": $place = "<span class='fa fa-lg fa-trophy text-purple'></span> ".addOrdinalNumberSuffix($place); break;
 			case "5":
 			case "HM": $place = "<span class='fa fa-lg fa-trophy text-forest-green'></span> HM"; break;
+			case "6": $place = "<span class='fa fa-lg fa-angle-double-up text-info'></span> Top 6 - Adv to Final"; break;
 			default: $place = "<span class='fa fa-lg fa-trophy text-grey'></span> ".addOrdinalNumberSuffix($place);
 			}
 	}
@@ -4832,6 +4835,150 @@ function entry_flight_assignment($eid,$table_id) {
 	$row_flight_assign = $db_conn->getOne($prefix."judging_flights", "flightNumber");
 
 	return $row_flight_assign['flightNumber'];
+}
+
+/**
+ * Server-side authority for a Lead/Head Judge to write consensus data
+ * (consensus score / Mini-BoS flag) on an entry, for the Lead-Judge
+ * consensus workflow. The entry's table and flight are derived from the
+ * entry itself (judging_flights) - never trusted from the request.
+ *
+ * Rules:
+ *   - Head Judge of the entry's table: table-wide authority (this also
+ *     provides the fallback for a flight that has no designated Lead Judge).
+ *   - Lead Judge: only for entries in their OWN flight.
+ *
+ * Returns FALSE if the entry is not assigned to any flight (no basis for
+ * authority), otherwise an array:
+ *   [ 'authorized' => bool, 'table' => <id>, 'flight' => <n> ]
+ */
+function judge_consensus_authority($uid,$eid) {
+	require(CONFIG.'config.php');
+	$db_conn = new MysqliDb($connection);
+
+	$db_conn->where('flightEntryID', $eid);
+	$db_conn->orderBy('id', 'DESC');
+	$row_entry_flight = $db_conn->getOne($prefix."judging_flights", "flightTable, flightNumber");
+	if (!$row_entry_flight) return FALSE;
+
+	$entry_table  = $row_entry_flight['flightTable'];
+	$entry_flight = $row_entry_flight['flightNumber'];
+
+	$db_conn->where('bid', $uid);
+	$db_conn->where('assignTable', $entry_table);
+	$row_user_assign = $db_conn->getOne($prefix."judging_assignments", "assignFlight, assignRoles");
+
+	$authorized = FALSE;
+	if ($row_user_assign) {
+		$roles = (string) $row_user_assign['assignRoles'];
+		// Head Judge of the table: table-wide (also the lead-less-flight fallback).
+		if (strpos($roles, "HJ") !== FALSE) $authorized = TRUE;
+		// Lead Judge: their own flight only.
+		if ((strpos($roles, "LJ") !== FALSE) && ($row_user_assign['assignFlight'] == $entry_flight)) $authorized = TRUE;
+	}
+
+	return array(
+		"authorized" => $authorized,
+		"table" => $entry_table,
+		"flight" => $entry_flight
+	);
+}
+
+/**
+ * Server-side authority for closing/reopening a table's Mini-BoS selection
+ * (the tableMiniBosDone flag). Only the Head Judge of that table may do it.
+ */
+function judge_table_done_authority($uid,$tid) {
+	require(CONFIG.'config.php');
+	$db_conn = new MysqliDb($connection);
+
+	$db_conn->where('bid', $uid);
+	$db_conn->where('assignTable', $tid);
+	$row_user_assign = $db_conn->getOne($prefix."judging_assignments", "assignRoles");
+
+	if (($row_user_assign) && (strpos((string) $row_user_assign['assignRoles'], "HJ") !== FALSE)) return TRUE;
+	return FALSE;
+}
+
+// TRUE if the table an entry belongs to has had its Mini-BoS selections marked
+// Done (judging_tables.tableMiniBosDone=1). Used to lock scoresheet editing for
+// a table once its Head Judge has closed it.
+function entry_table_minibos_done($eid) {
+	require(CONFIG.'config.php');
+	$db_conn = new MysqliDb($connection);
+
+	$db_conn->where('flightEntryID', $eid);
+	$row_flight = $db_conn->getOne($prefix."judging_flights", "flightTable");
+	if (!$row_flight) return FALSE;
+
+	$db_conn->where('id', $row_flight['flightTable']);
+	$row_done = $db_conn->getOne($prefix."judging_tables", "tableMiniBosDone");
+
+	return (($row_done) && ($row_done['tableMiniBosDone'] == 1));
+}
+
+// TRUE if any entry at this table has an unresolved scoring flag: the gap between
+// the two judges' component totals exceeds the comp limit (jPrefsScoreDispMax), or
+// a stored consensus score falls outside those totals. Mirrors the per-entry
+// warnings shown on the judging dashboard (eval_judging_dashboard.pub.php) and
+// gates closing Mini-BoS both in the UI and server-side (consensus.ajax.php).
+function table_has_scoring_flags($tid) {
+	require(CONFIG.'config.php');
+	$db_conn = new MysqliDb($connection);
+
+	$gap_max = (isset($_SESSION['jPrefsScoreDispMax'])) ? (int) $_SESSION['jPrefsScoreDispMax'] : 0;
+
+	$db_conn->where('flightTable', $tid);
+	$flights = $db_conn->get($prefix."judging_flights", null, "flightEntryID");
+	if (!is_array($flights)) return FALSE;
+
+	foreach ($flights as $f) {
+		$eid = $f['flightEntryID'];
+
+		$db_conn->where('eid', $eid);
+		$evals = $db_conn->get($prefix."evaluation", null, "evalAromaScore,evalAppearanceScore,evalFlavorScore,evalMouthfeelScore,evalOverallScore");
+		$totals = array();
+		if (is_array($evals)) {
+			foreach ($evals as $e) {
+				$totals[] = (int)$e['evalAromaScore'] + (int)$e['evalAppearanceScore'] + (int)$e['evalFlavorScore'] + (int)$e['evalMouthfeelScore'] + (int)$e['evalOverallScore'];
+			}
+		}
+
+		if (count($totals) >= 2) {
+			$lo = min($totals);
+			$hi = max($totals);
+
+			if (($hi - $lo) > $gap_max) return TRUE; // judge-score gap over the limit
+
+			$db_conn->where('eid', $eid);
+			$row_score = $db_conn->getOne($prefix."judging_scores", "scoreEntry");
+			if (($row_score) && ($row_score['scoreEntry'] !== NULL) && (is_numeric($row_score['scoreEntry']))) {
+				$cs = (float) $row_score['scoreEntry'];
+				if (($cs < $lo) || ($cs > $hi)) return TRUE; // consensus out of range
+			}
+		}
+	}
+
+	return FALSE;
+}
+
+// Short display name for a judge (first name + last initial) from their uid,
+// used to label per-judge reference scores on the judging dashboard without
+// exposing raw user ids. Cached per request. Falls back to the uid if no name.
+function judge_display_name($uid) {
+	static $cache = array();
+	if (isset($cache[$uid])) return $cache[$uid];
+
+	$info = explode("^", brewer_info($uid));
+	$first = (isset($info[0])) ? trim($info[0]) : "";
+	$last  = (isset($info[1])) ? trim($info[1]) : "";
+
+	$name = $first;
+	if ($last !== "") $name = trim($first." ".substr($last, 0, 1).".");
+	if ($name === "") $name = (string) $uid;
+
+	$cache[$uid] = $name;
+	return $name;
 }
 
 function flight_count_info($eid,$method) {

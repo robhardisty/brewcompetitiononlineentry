@@ -577,6 +577,7 @@ if ($setup_free_access == TRUE) {
 			`tableLocation` int(5) DEFAULT NULL COMMENT 'Physical location of table (if more than one judging location) - relational to judging table',
 			`tableJudges` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
 			`tableStewards` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+			`tableMiniBosDone` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Head Judge has closed the tables Mini-BoS selection; reveals the steward BoS pull sheet',
 			PRIMARY KEY (`id`)
 			) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE utf8mb4_unicode_ci ;
 			", $judging_tables_db_table);

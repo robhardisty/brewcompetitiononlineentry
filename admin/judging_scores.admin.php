@@ -284,7 +284,7 @@ $totalRows_entry_count = total_paid_received($go,0);
     $judging_number = sprintf("%06s",$table_score_data[6]);
 
     if ($row_scores['scorePlace'] == "5") $score_place = "HM";
-    elseif ($row_scores['scorePlace'] == "6") $score_place =  "Admin Adv.";
+    elseif ($row_scores['scorePlace'] == "6") $score_place =  "Top 6 - Adv to Final";
     elseif ($row_scores['scorePlace'] == "") $score_place = "<span style=\"display:none\">N/A</span>";
     else $score_place =  $row_scores['scorePlace'];
 
@@ -599,6 +599,7 @@ $(document).ready(function() {
                   <option value="4" <?php if ((isset($score_entry_data[4])) && (($action == "edit") && ($score_entry_data[4] == "4"))) echo "SELECTED"; ?>>4th</option>
                   <option value="5" <?php if ((isset($score_entry_data[4])) && (($action == "edit") && ($score_entry_data[4] == "5"))) echo "SELECTED"; ?>>Hon. Men.</option>
                   <?php } ?>
+                  <option value="6" <?php if ((isset($score_entry_data[4])) && (($action == "edit") && ($score_entry_data[4] == "6"))) echo "SELECTED"; ?>>Top 6 - Adv to Final</option>
             </select>
             </div>
             <span id="score-place-ajax-<?php echo $saving_random_num; ?>-scorePlace-status"></span>
