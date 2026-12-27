@@ -53,9 +53,20 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 	if (isset($_POST['evalFlavorScore'])) $evalFlavorScore = sterilize($_POST['evalFlavorScore']);
 	if (isset($_POST['evalMouthfeelScore'])) $evalMouthfeelScore = sterilize($_POST['evalMouthfeelScore']);
 	
-	// All scoresheets require an overall and consensus score
+	// All scoresheets require an overall score
 	$evalOverallScore = sterilize($_POST['evalOverallScore']);
-	$evalFinalScore = sterilize($_POST['evalFinalScore']);
+
+	// The per-judge "Consensus Score" field was removed from the scoresheet:
+	// the one consensus score is now entered only by the flight Lead Judge on the
+	// dashboard (judging_scores.scoreEntry). When the field isn't posted, record
+	// this judge's own total as the sum of their component scores - the same
+	// figure the dashboard's judge-score logic uses - so downstream readers
+	// (Import Scores, entrant display, mismatch checks) keep working unchanged.
+	if (isset($_POST['evalFinalScore'])) {
+		$evalFinalScore = sterilize($_POST['evalFinalScore']);
+	} else {
+		$evalFinalScore = (int)$evalAromaScore + (int)$evalAppearanceScore + (int)$evalFlavorScore + (int)$evalMouthfeelScore + (int)$evalOverallScore;
+	}
 	
 	if (isset($_POST['evalStyleAccuracy'])) $evalStyleAccuracy = sterilize($_POST['evalStyleAccuracy']);
 	if (isset($_POST['evalTechMerit'])) $evalTechMerit = sterilize($_POST['evalTechMerit']);
@@ -100,6 +111,16 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 				header($redirect_go_to);
 				exit();
 			}
+		}
+
+		// Lock: once this entry's table has Mini-BoS marked Done, judges can no
+		// longer add or edit its scoresheets (the dashboard also hides the controls;
+		// this is the authoritative backstop). Admins (userLevel <= 1) are exempt.
+		if (entry_table_minibos_done($eid)) {
+			$redirect = $base_url."index.php?section=evaluation&go=default";
+			$redirect_go_to = sprintf("Location: %s", $redirect);
+			header($redirect_go_to);
+			exit();
 		}
 
 	}

@@ -33,8 +33,6 @@ $places_alert = "";
 $dup_judge_evals_alert = "";
 $duplicate_judge_evals_alert = array();
 $entries_evaluated = array();
-$mini_bos_mismatch = array();
-$mini_bos_mismatch_alert = "";
 $total_evals_alert = "";
 $single_eval = "";
 $single_evaluation = array();
@@ -151,8 +149,19 @@ if ($totalRows_table_assignments > 0) {
 		$user_flight_scored_entries_count = 0;
 		$table_assignment_stats = "";
 		$table_judges = array();
-		
+		$table_has_blocking_flags = FALSE;  // set per-entry below: score gap over the
+		                                    // comp limit, or a consensus out of range
+
 		$tbl_id = $row_table_assignments['assignTable'];
+
+		// Once the Head Judge closes Mini-BoS for this table, lock scoresheet
+		// add/edit for its judges (View stays available). Read the flag once here so
+		// the per-entry includes below can disable their Edit/Add controls.
+		$db_conn->where('id', $tbl_id);
+		$row_table_done = $db_conn->getOne($prefix."judging_tables", "tableMiniBosDone");
+		$table_is_done = (($row_table_done) && ($row_table_done['tableMiniBosDone'] == 1));
+		if ($table_is_done) $disable_add_edit = TRUE;
+
 		$table_name = get_table_info(1,"basic",$tbl_id,"default","default");
 		$table_name = explode("^", $table_name);
 		$tbl_name_disp = $table_name[1];
@@ -584,8 +593,64 @@ if ($totalRows_table_assignments > 0) {
 				$table_assignment_stats .= "</section>"; // end row
 			}
 
-			$table_assignment_entries .= $table_places_display.$table_assignment_stats.$table_assignment_pre.$table_assignment_data.$table_assignment_post;
-			
+			// Head Judge: Mini-BoS "Done" control + steward pull list (Phase 4).
+			// Table-scoped; only the table's Head Judge sees it. Closing the
+			// selection (tableMiniBosDone=1) reveals the pull list of advancing
+			// entries by Judging Number, read off the official scoreMiniBOS flag.
+			$table_minibos_done = "";
+			if (strpos($row_table_assignments['assignRoles'], "HJ") !== false) {
+
+				$is_minibos_done = $table_is_done;  // read once at the top of this table
+
+				$mbd_el = "minibos-done-".$tbl_id;
+				$table_minibos_done .= "<section class=\"card my-3\">";
+				$table_minibos_done .= "<div class=\"card-body\">";
+				$table_minibos_done .= "<h5 class=\"card-title\"><i class=\"fa fa-trophy me-1\"></i>Mini-BoS Selections</h5>";
+
+				if (!$is_minibos_done) {
+					$table_minibos_done .= "<p class=\"small text-muted mb-2\">When every flight's Lead Judge has finished marking Mini-BoS, close the selections to produce the steward's pull sheet.</p>";
+
+					if ($table_has_blocking_flags) {
+						// Unresolved data-integrity flags at this table (a judge-score
+						// gap over the comp limit, or a consensus outside the judges'
+						// scores). Block closing until they're cleared.
+						$table_minibos_done .= "<button type=\"button\" class=\"btn btn-sm btn-primary\" disabled><i class=\"fa fa-check me-1\"></i>Mark Mini-BoS selections Done</button>";
+						$table_minibos_done .= "<p class=\"small text-danger mt-2 mb-0\"><i class=\"fa fa-exclamation-triangle me-1\"></i>Resolve the flagged entries above (score-range and consensus warnings) before closing Mini-BoS.</p>";
+					}
+					else {
+						$table_minibos_done .= "<button type=\"button\" class=\"btn btn-sm btn-primary\" onclick=\"mark_minibos_done('".$ajax_url."','".$tbl_id."','1','".$mbd_el."')\"><i class=\"fa fa-check me-1\"></i>Mark Mini-BoS selections Done</button>";
+						$table_minibos_done .= " <span id=\"".$mbd_el."-tableMiniBosDone-status\"></span><span class=\"small\" id=\"".$mbd_el."-tableMiniBosDone-status-msg\"></span>";
+					}
+				}
+				else {
+					$pull_list = $db_conn->rawQuery("SELECT b.brewJudgingNumber, b.brewStyle, f.flightNumber FROM ".$prefix."judging_flights f JOIN ".$prefix."judging_scores s ON s.eid = f.flightEntryID AND s.scoreMiniBOS = '1' JOIN ".$prefix."brewing b ON b.id = f.flightEntryID WHERE f.flightTable = ".intval($tbl_id)." ORDER BY b.brewJudgingNumber");
+
+					$table_minibos_done .= "<div class=\"alert alert-success py-2\"><i class=\"fa fa-check-circle me-1\"></i><strong>Mini-BoS selections are closed.</strong> Hand this screen to the steward.</div>";
+					$table_minibos_done .= "<p class=\"fw-bold mb-1\">Pull these entries for the Mini-BoS (by Judging Number):</p>";
+
+					if (!empty($pull_list)) {
+						$table_minibos_done .= "<ul class=\"list-group mb-2\">";
+						foreach ($pull_list as $pull_row) {
+							$table_minibos_done .= "<li class=\"list-group-item d-flex justify-content-between align-items-center py-1\">";
+							$table_minibos_done .= "<span class=\"fs-5 fw-bold\">".h($pull_row['brewJudgingNumber'])."</span>";
+							$table_minibos_done .= "<span class=\"small text-muted\">".h($pull_row['brewStyle'])." &#8226; Flight ".h($pull_row['flightNumber'])."</span>";
+							$table_minibos_done .= "</li>";
+						}
+						$table_minibos_done .= "</ul>";
+						$table_minibos_done .= "<p class=\"small text-muted\">".count($pull_list)." entries advancing.</p>";
+					}
+					else $table_minibos_done .= "<p class=\"text-danger\">No entries are marked Mini-BoS for this table yet.</p>";
+
+					$table_minibos_done .= "<a data-fancybox data-type=\"iframe\" class=\"btn btn-sm btn-outline-secondary me-2 hide-loader\" href=\"".$base_url."includes/output.inc.php?section=pullsheets&amp;go=judging_tables&amp;filter=mini_bos&amp;id=".$tbl_id."\"><i class=\"fa fa-print me-1\"></i>Open printable pull sheet</a>";
+					$table_minibos_done .= "<button type=\"button\" class=\"btn btn-sm btn-outline-danger\" onclick=\"mark_minibos_done('".$ajax_url."','".$tbl_id."','0','".$mbd_el."')\">Reopen selections</button>";
+					$table_minibos_done .= " <span id=\"".$mbd_el."-tableMiniBosDone-status\"></span><span class=\"small\" id=\"".$mbd_el."-tableMiniBosDone-status-msg\"></span>";
+				}
+
+				$table_minibos_done .= "</div></section>";
+			}
+
+			$table_assignment_entries .= $table_places_display.$table_assignment_stats.$table_assignment_pre.$table_assignment_data.$table_assignment_post.$table_minibos_done;
+
 		} // end if (time() > $table_location[0])
 
 	}
@@ -746,23 +811,6 @@ if ($totalRows_table_assignments > 0) {
 		$places_alert .= "</div>";
 	}
 
-	// Build mini-bos mismatch alert
-	if (!empty($mini_bos_mismatch)) {
-		$mini_bos_mismatch_alert .= "<div class=\"alert alert-info alert-dismissible\">";
-		$mini_bos_mismatch_alert .= sprintf("<button type=\"button\" class=\"btn-close\" data-bs-dismiss=\"alert\" aria-label=\"Close\"></button><p><strong><i class=\"fa fa-info-circle\"></i> %s</strong></p><p>%s</p>",$label_please_note,$evaluation_info_105);
-		$mini_bos_mismatch_alert .= "<ul>";
-		asort($mini_bos_mismatch);
-		foreach ($mini_bos_mismatch as $key => $value) {
-			$mini_bos_mismatch_alert .= "<li>";
-			$mini_bos_mismatch_alert .= "<a href=\"#".$value['brewJudgingNumber']."\">".$value['brewJudgingNumber']."</a>";
-			$mini_bos_mismatch_alert .= " - ".style_number_const($value['brewCategorySort'],$value['brewSubCategory'],$_SESSION['style_set_display_separator'],0)." ".$value['brewStyle'];
-			$mini_bos_mismatch_alert .= " (".$label_table." ".$value['table_name'].")";
-			$mini_bos_mismatch_alert .= "</li>";
-		}
-		$mini_bos_mismatch_alert .= "</ul>";
-		$mini_bos_mismatch_alert .= "</div>";
-	}
-
 	// Build display datatable if judge has evaluated entries 
 	// at any judging table besides their assigned ones (on-the-fly)
 	include (PUB.'eval_judging_not_assigned.pub.php');
@@ -837,6 +885,107 @@ if ($totalRows_table_assignments > 0) {
 
 </script>
 <script src="<?php echo $js_url; ?>admin_ajax.min.js<?php if (((DEBUG) || (TESTING)) && (strpos($base_url, 'test.brewingcompetitions.com') !== false)) echo "?t=".time(); ?>"></script>
+<script type="text/javascript">
+// Lead-Judge consensus workflow. Writes the OFFICIAL judging_scores values
+// (consensus score / Mini-BoS) via the authority-checked consensus endpoint,
+// instead of save.ajax.php. Authorisation is enforced server-side per call.
+function save_consensus(ajax_url, column, id, value, element_id) {
+	var statusSel = "#" + element_id + "-" + column + "-status";
+	var msgSel = "#" + element_id + "-" + column + "-status-msg";
+	$(statusSel).removeClass().attr("class", "fa fa-lg fa-cog fa-spin text-muted me-1");
+	$(msgSel).html("Processing...").attr("class", "text-muted small");
+	$(statusSel).show(); $(msgSel).show();
+	jQuery.ajax({
+		url: ajax_url + "consensus.ajax.php?action=consensus&go=" + column + "&id=" + id,
+		data: column + "=" + encodeURIComponent(value),
+		type: "POST",
+		success: function (data) {
+			var j;
+			try { j = JSON.parse(data); } catch (e) { j = { status: "0", error_type: "99" }; }
+			if (j.status === "1") {
+				$(statusSel).removeClass().attr("class", "fa fa-lg fa-check text-success me-1");
+				$(msgSel).html("Saved").attr("class", "text-success small");
+				// This value was accepted (in range), so clear any "unsaved/out-of-range"
+				// mark left on the field by a previous rejected attempt.
+				if (column === "scoreEntry") { $("#consensus-score-" + id).removeClass("is-invalid consensus-invalid"); }
+				// Reload ONLY when this save actually cleared a stale flag: a consensus
+				// value (scoreEntry) save on a row that is currently showing the
+				// consensus-out-of-range warning. The endpoint rejects an out-of-range
+				// value, so an accepted scoreEntry save can only have cleared that flag -
+				// reload to drop the stale warning and re-enable "Mini-BoS Done".
+				// Mini-BoS radio saves and saves on unflagged rows change no flag, so
+				// they never reload (no churn during routine scoring/selection).
+				if ((column === "scoreEntry") && ($("#consensus-flag-" + id).length > 0)) {
+					setTimeout(function () { window.location.reload(); }, 700);
+				}
+			} else if (j.status === "9") {
+				$(statusSel).removeClass().attr("class", "fa fa-lg fa-exclamation-triangle text-danger me-1");
+				$(msgSel).html("Session expired. Sign in and try again.").attr("class", "text-danger small");
+			} else {
+				var m;
+				if (j.error_type === "4") m = "Not authorised for this entry.";
+				else if (j.error_type === "5") {
+					m = "Consensus must be between the judges' scores (" + j.input + ").";
+					// The value shown in the field was NOT stored. Mark the field so the
+					// "Mini-BoS Done" button refuses to close while it's still on screen.
+					if (column === "scoreEntry") { $("#consensus-score-" + id).addClass("is-invalid consensus-invalid"); }
+				}
+				else m = "Error saving. Please try again.";
+				$(statusSel).removeClass().attr("class", "fa fa-lg fa-times text-danger me-1");
+				$(msgSel).html(m).attr("class", "text-danger small");
+			}
+		},
+		error: function () {
+			$(statusSel).removeClass().attr("class", "fa fa-lg fa-times text-danger me-1");
+			$(msgSel).html("Error").attr("class", "text-danger small");
+		}
+	});
+}
+
+// Head Judge: close / reopen a table's Mini-BoS selection. On success the page
+// reloads so the steward pull sheet renders (or hides on reopen).
+function mark_minibos_done(ajax_url, tid, value, element_id) {
+	var statusSel = "#" + element_id + "-tableMiniBosDone-status";
+	var msgSel = "#" + element_id + "-tableMiniBosDone-status-msg";
+	// Closing (value 1) while a consensus field on screen holds an out-of-range value
+	// that the endpoint rejected (so it was never stored) would quietly close the table
+	// on the last good data and silently discard what the judge sees typed. Catch it
+	// client-side and make them resolve the field first. Reopening (0) is always allowed.
+	if ((value === "1") && ($(".consensus-invalid[data-table='" + tid + "']").length > 0)) {
+		$(statusSel).removeClass().attr("class", "fa fa-lg fa-times text-danger me-1").show();
+		$(msgSel).html("A consensus score on screen is out of range and was not saved. Please correct or clear it before closing Mini-BoS.").attr("class", "text-danger small").show();
+		return;
+	}
+	$(statusSel).removeClass().attr("class", "fa fa-lg fa-cog fa-spin text-muted me-1");
+	$(msgSel).html("Processing...").attr("class", "text-muted small");
+	$(statusSel).show(); $(msgSel).show();
+	jQuery.ajax({
+		url: ajax_url + "consensus.ajax.php?action=consensus&go=tableMiniBosDone&id=" + tid,
+		data: "tableMiniBosDone=" + encodeURIComponent(value),
+		type: "POST",
+		success: function (data) {
+			var j;
+			try { j = JSON.parse(data); } catch (e) { j = { status: "0", error_type: "99" }; }
+			if (j.status === "1") { window.location.reload(); }
+			else if (j.status === "9") {
+				$(statusSel).removeClass().attr("class", "fa fa-lg fa-exclamation-triangle text-danger me-1");
+				$(msgSel).html("Session expired. Sign in and try again.").attr("class", "text-danger small");
+			} else {
+				var m;
+				if (j.error_type === "4") m = "Only the Head Judge can do this.";
+				else if (j.error_type === "5") m = "Resolve the flagged entries (score-range / consensus warnings) before closing Mini-BoS.";
+				else m = "Error. Please try again.";
+				$(statusSel).removeClass().attr("class", "fa fa-lg fa-times text-danger me-1");
+				$(msgSel).html(m).attr("class", "text-danger small");
+			}
+		},
+		error: function () {
+			$(statusSel).removeClass().attr("class", "fa fa-lg fa-times text-danger me-1");
+			$(msgSel).html("Error").attr("class", "text-danger small");
+		}
+	});
+}
+</script>
 <?php
 } // end if ($totalRows_table_assignments > 0)
 
@@ -854,7 +1003,6 @@ if (!empty($judge_score_disparity)) echo $jscore_disparity;
 if (!empty($assign_score_mismatch)) echo $assign_score_mismatch;
 if (!empty($dup_judge_evals_alert)) echo $dup_judge_evals_alert;
 if (!empty($single_evaluation)) echo $single_eval;
-if (!empty($mini_bos_mismatch_alert)) echo $mini_bos_mismatch_alert;
 
 if ((!empty($latest_submitted_accordion)) || (!empty($latest_updated_accordion))) {
 	echo "<div class=\"bcoem-admin-element\">";

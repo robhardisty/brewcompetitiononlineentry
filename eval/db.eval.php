@@ -71,7 +71,19 @@ if ((isset($_SESSION['loginUsername'])) && ($token == "default")) {
 	$eval_is_judge = ($row_eval['evalJudgeInfo'] == $_SESSION['user_id']);
 	$eval_is_owner = ((!empty($row_entry_info)) && ($row_entry_info['brewBrewerID'] == $_SESSION['user_id']));
 
-	if ((!$eval_is_staff) && (!$eval_is_owner) && (!$eval_is_judge)) {
+	// The entry's Head Judge (table-wide) or flight Lead Judge runs the consensus
+	// score and must be able to read the OTHER judge's scoresheet to reconcile it -
+	// the dashboard offers them a "View Other Judge's Evaluation" link. Without this
+	// they'd be denied (not staff, not owner, not the authoring judge) and get a
+	// blank page. Scoped to live judging tables (no archive) and, via the helper,
+	// to this entry's own table/flight - grants nothing beyond that consensus role.
+	$eval_is_authority = FALSE;
+	if ((!$eval_is_staff) && (!$eval_is_judge) && (empty($archive_suffix)) && (function_exists('judge_consensus_authority'))) {
+		$eval_authority = judge_consensus_authority($_SESSION['user_id'], $row_eval['eid']);
+		$eval_is_authority = ((is_array($eval_authority)) && (!empty($eval_authority['authorized'])));
+	}
+
+	if ((!$eval_is_staff) && (!$eval_is_owner) && (!$eval_is_judge) && (!$eval_is_authority)) {
 		$eval_access_denied = TRUE;
 	}
 

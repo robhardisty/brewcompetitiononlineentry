@@ -1141,6 +1141,28 @@ function already_assigned($bid,$tid,$flight,$round) {
 
 }
 
+function lead_judge_assigned($bid,$tid,$round) {
+
+	/**
+	 * Traditional (Queued=N) flight-level Lead Judge.
+	 * A judge has one assignment row per table/round (the flight they are
+	 * assigned to within that round). Returns TRUE if that row carries the
+	 * 'LJ' role, used to pre-check the Lead Judge box on the assign screen.
+	 */
+
+	require(CONFIG.'config.php');
+	$db_conn = new MysqliDb($connection);
+
+	$db_conn->where('bid', $bid);
+	$db_conn->where('assignTable', $tid);
+	$db_conn->where('assignRound', $round);
+	$row_roles = $db_conn->getOne($prefix."judging_assignments", "assignRoles");
+
+	if (($row_roles) && (!empty($row_roles['assignRoles'])) && (strpos($row_roles['assignRoles'],"LJ") !== FALSE)) return TRUE;
+	else return FALSE;
+
+}
+
 function at_table($bid,$tid) {
 
 	require(CONFIG.'config.php');
@@ -1406,8 +1428,18 @@ function assign_to_table($tid,$bid,$filter,$total_flights,$round,$location,$tabl
 				}
 
 			} // end for loop
-		
+
 		$r .= '</select>';
+
+		// Flight-level Lead Judge. Applies to whichever flight is selected in
+		// the dropdown above; saved as the 'LJ' role on that assignment row.
+		$lj_checked = (lead_judge_assigned($bid,$tid,$round)) ? "checked" : "";
+		$r .= '<div class="checkbox" style="padding-top: 8px;">';
+		$r .= '<label for="lead_judge'.$random.'">';
+		$r .= '<input type="checkbox" id="lead_judge'.$random.'" name="lead_judge'.$random.'" value="LJ" '.$lj_checked.' '.$disabled.'>';
+		$r .= ' <i class="fa fa-gavel"></i> Lead Judge for the selected flight';
+		$r .= '</label>';
+		$r .= '</div>';
 
 	}
 

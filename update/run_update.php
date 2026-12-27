@@ -5957,6 +5957,25 @@ if (($pre_update_version_index < $this_update_version_block) || ($error_count > 
 if (!$setup_running) $output_run_update .= "</ul>";
 
 /**
+ * -------------------------------- Das Braumeisterstuck custom ---------------------------------------
+ * Local feature (not an upstream version bump): flight Lead Judge consensus workflow.
+ * Adds a per-table "Mini-BoS selections done" flag. When the Head Judge sets it, the steward's
+ * BoS pull sheet is revealed. Runs idempotently via check_update, independent of version gating.
+ * ---------------------------------------------------------------------------------------------------
+ */
+if (!check_update("tableMiniBosDone", $prefix."judging_tables")) {
+
+	$sql = sprintf("ALTER TABLE `%s` ADD `tableMiniBosDone` TINYINT(1) NOT NULL DEFAULT 0;", $prefix."judging_tables");
+	$result = $db_conn->rawQuery($sql);
+	if ($db_conn->getLastErrno() === 0) $output_run_update .= "<p><strong>Das Braumeisterst&uuml;ck:</strong> added the Mini-BoS &ldquo;done&rdquo; flag (tableMiniBosDone) to the judging_tables table.</p>";
+	else {
+		$output_run_update .= "<p class=\"text-danger\"><strong>Das Braumeisterst&uuml;ck:</strong> Mini-BoS &ldquo;done&rdquo; flag NOT added to the judging_tables table.</p>";
+		$error_count++;
+	}
+
+}
+
+/**
  * ---------------------------------------------------------------------------------------------------
  * Optimize selected tables.
  * ---------------------------------------------------------------------------------------------------
