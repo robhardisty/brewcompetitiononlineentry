@@ -4864,6 +4864,13 @@ function judge_consensus_authority($uid,$eid) {
 	$entry_table  = $row_entry_flight['flightTable'];
 	$entry_flight = $row_entry_flight['flightNumber'];
 
+	// Queued judging has no real flights (every entry sits in flight 1 of one
+	// shared pool), so a Lead Judge can't be scoped by flight number. A pair
+	// always co-judges the same entries, so in Queued an LJ's authority is
+	// scoped to the entries they personally evaluated (= their pair's entries).
+	$row_pref = $db_conn->getOne($prefix."judging_preferences", "jPrefsQueued");
+	$queued = (($row_pref) && ($row_pref['jPrefsQueued'] == "Y"));
+
 	$db_conn->where('bid', $uid);
 	$db_conn->where('assignTable', $entry_table);
 	$row_user_assign = $db_conn->getOne($prefix."judging_assignments", "assignFlight, assignRoles");
@@ -4873,8 +4880,18 @@ function judge_consensus_authority($uid,$eid) {
 		$roles = (string) $row_user_assign['assignRoles'];
 		// Head Judge of the table: table-wide (also the lead-less-flight fallback).
 		if (strpos($roles, "HJ") !== FALSE) $authorized = TRUE;
-		// Lead Judge: their own flight only.
-		if ((strpos($roles, "LJ") !== FALSE) && ($row_user_assign['assignFlight'] == $entry_flight)) $authorized = TRUE;
+		// Lead Judge:
+		if (strpos($roles, "LJ") !== FALSE) {
+			if ($queued) {
+				// Queued: scoped to entries this LJ personally evaluated.
+				$db_conn->where('eid', $eid);
+				$db_conn->where('evalJudgeInfo', $uid);
+				$db_conn->getOne($prefix."evaluation", "eid");
+				if ($db_conn->count > 0) $authorized = TRUE;
+			}
+			// Traditional: their own flight only.
+			elseif ($row_user_assign['assignFlight'] == $entry_flight) $authorized = TRUE;
+		}
 	}
 
 	return array(

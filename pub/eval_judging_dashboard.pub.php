@@ -136,7 +136,12 @@ foreach ($eval_scores as $key => $value) {
 // opening each scoresheet. The Place dropdown stays Head-Judge-only - flight
 // leads advance entries to the mini-BOS, they don't award places.
 $is_head_judge = (strpos($row_table_assignments['assignRoles'], "HJ") !== false);
-$is_flight_lead = ((!$queued) && (isset($user_flight)) && ($user_flight) && (strpos($row_table_assignments['assignRoles'], "LJ") !== false));
+// Traditional: the Lead Judge of this entry's own flight. Queued: no real
+// flights, so an LJ leads the entries their pair co-judged - scope by "this
+// judge evaluated this entry" (mirrors judge_consensus_authority's server rule).
+$holds_lj = (strpos($row_table_assignments['assignRoles'], "LJ") !== false);
+if ($queued) $is_flight_lead = (($holds_lj) && (is_array($user_submitted_eval)));
+else $is_flight_lead = ((isset($user_flight)) && ($user_flight) && ($holds_lj));
 
 // Consensus workflow: the entry's current OFFICIAL values (judging_scores),
 // used to pre-fill the consensus-score field and the Mini-BoS radio state.

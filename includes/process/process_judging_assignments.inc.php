@@ -254,7 +254,46 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 	  	} // end if ($_SESSION['jPrefsQueued'] == "N")
 
 	  	if ($_SESSION['jPrefsQueued'] == "Y") {
-			
+
+			// Role completeness guard (hard stop) for Queued judging. Queued has
+			// no flights - one shared pool judged by pairs - so the rule is by
+			// count: judging is done in pairs, each pair has one lead, and the
+			// Head Judge leads their own pair. A table being saved needs an EVEN
+			// number of judges, exactly one Head Judge, and (judges / 2) - 1 Lead
+			// Judges. Only enforced when judges are being assigned; clearing a
+			// table is allowed. Client-side mirror lives in judging_assign.admin.php;
+			// this is the server-side guarantee.
+			if ((isset($_POST['random'])) && (is_array($_POST['random']))) {
+
+				$guard_n = 0; $guard_hj = 0; $guard_lj = 0;
+				foreach ($_POST['random'] as $g_random) {
+					$g_round = (isset($_POST['assignRound'.$g_random])) ? (int) $_POST['assignRound'.$g_random] : 0;
+					if ($g_round > 0) {
+						$guard_n++;
+						if (!empty($_POST['head_judge'.$g_random])) $guard_hj++;
+						elseif (!empty($_POST['lead_judge'.$g_random])) $guard_lj++;
+					}
+				}
+
+				if ($guard_n > 0) {
+					if (($guard_n % 2) !== 0) {
+						$errors = TRUE;
+						$error_output[] = "Judging is done in pairs, so this table needs an even number of judges before the assignment can be saved.";
+					}
+					elseif ($guard_hj !== 1) {
+						$errors = TRUE;
+						$error_output[] = "This table needs exactly one Head Judge before the assignment can be saved.";
+					}
+					elseif ($guard_lj !== (($guard_n / 2) - 1)) {
+						$errors = TRUE;
+						$error_output[] = "This table has ".$guard_n." judges (".($guard_n / 2)." pairs), so it needs 1 Head Judge and ".(($guard_n / 2) - 1)." Lead Judge(s) - one lead per pair.";
+					}
+				}
+
+			} // end Queued role completeness guard
+
+			if (!$errors) {
+
 			foreach ($_POST['random'] as $random) {
 
 				$roles = array();
@@ -365,6 +404,8 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 				} // end if (((isset($_POST['unassign'.$random])) && ($_POST['unassign'.$random] > 0)) && ((isset($_POST['assignRound'.$random])) && ($_POST['assignRound'.$random] == 0)))
 
 			} // end foreach
+
+			} // end if (!$errors) - Queued role completeness guard passed
 
 		}  // end if ($_SESSION['jPrefsQueued'] == "Y")
 

@@ -465,14 +465,22 @@ if ($totalRows_brewer > 0) {
           $output_datatables_body .= "<div class=\"checkbox\">";
           $output_datatables_body .= "<label><input name=\"head_judge".$random."\" type=\"checkbox\" value=\"HJ\" ".$checked_head_judge." /> Head Judge</label>";
           $output_datatables_body .= "</div><br>";
-          /*
+          // Lead Judge (Queued): one LJ per pair. A pair co-judges the same
+          // entries, so this LJ's consensus/Mini-BoS authority is scoped to the
+          // entries they evaluated (see judge_consensus_authority + dashboard).
           $output_datatables_body .= "<div class=\"checkbox\">";
           $output_datatables_body .= "<label><input name=\"lead_judge".$random."\" type=\"checkbox\" value=\"LJ\" ".$checked_lead_judge." /> Lead Judge</label>";
-          $output_datatables_body .= "</div><br>";
-          */
+          $output_datatables_body .= "</div>";
+          // Mini-BOS Judge role retired: the consensus workflow (Head Judge +
+          // per-flight Lead Judge) handles Mini-BOS, so no separate Mini-BOS
+          // Judge designation is needed. Checkbox removed from the queued-mode
+          // assign screen; the queued process branch simply never receives a
+          // minibos_judge value now, so no MBOS role is written.
+          /*
           $output_datatables_body .= "<div class=\"checkbox\">";
           $output_datatables_body .= "<label><input name=\"minibos_judge".$random."\" type=\"checkbox\" value=\"MBOS\" ".$checked_minibos_judge." /> Mini-BOS Judge</label>";
           $output_datatables_body .= "</div>";
+          */
           $output_datatables_body .= "</div>";
           $output_datatables_body .= "</td>";
         
@@ -973,6 +981,55 @@ select.custom-hj-dropdown {
 </div>
 <?php } // end if ($filter == "judges")?>
 <?php } // end if ($_SESSION['jPrefsQueued'] == "N") ?>
+<?php if (($_SESSION['jPrefsQueued'] == "Y") && ($filter == "judges")) { ?>
+<script type='text/javascript'>
+// Role completeness guard (hard stop, client side) for Queued judging. Blocks
+// the save unless the table has an even number of judges, exactly one Head
+// Judge, and (judges / 2) - 1 Lead Judges (one lead per pair; the HJ leads
+// their own pair). Mirrors the server-side guard in
+// includes/process/process_judging_assignments.inc.php.
+function validate_roles(e) {
+
+  // Block the submit AND clear the global "Working..." loader the site-wide
+  // $("form").submit() handler shows (it only auto-hides after 30s).
+  function block(msg) {
+    if (e) {
+      if (e.preventDefault) e.preventDefault();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    }
+    window.setTimeout(function() { $("#loader-submit").stop(true, true).hide(); }, 0);
+    alert(msg);
+    return false;
+  }
+
+  var n = 0, hj = 0, lj = 0;
+  $('input[name^="bid"]').each(function() {
+    var random = $(this).attr("name").substring(3);
+    // Assigned when the "Assign to this Table/Round" radio is picked (round > 0).
+    var round = parseInt($('input[name="assignRound' + random + '"]:checked').val(), 10);
+    if (isNaN(round) || round <= 0) return;
+    n++;
+    if ($('input[name="head_judge' + random + '"]').is(":checked")) hj++;
+    else if ($('input[name="lead_judge' + random + '"]').is(":checked")) lj++;
+  });
+
+  if (n === 0) return true; // clearing the table is allowed
+
+  if (n % 2 !== 0) {
+    return block("Judging is done in pairs, so this table needs an even number of judges before saving.");
+  }
+  if (hj !== 1) {
+    return block("Choose exactly one Head Judge for this table before saving.");
+  }
+  var need_lj = (n / 2) - 1;
+  if (lj !== need_lj) {
+    return block("This table has " + n + " judges (" + (n / 2) + " pairs), so it needs 1 Head Judge and " +
+                 need_lj + " Lead Judge" + (need_lj === 1 ? "" : "s") + " — one lead per pair.");
+  }
+  return true;
+}
+</script>
+<?php } // end if (jPrefsQueued == "Y" && filter == judges) ?>
 <table class="table table-responsive table-bordered table" id="sortable">
 <thead>
  	<?php echo $output_datatables_head; ?>
