@@ -20,6 +20,61 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 			//print_r($_POST);
 			//exit;
 
+			// -----------------------------------------------------------------
+			// Role completeness guard (hard stop). Before writing anything,
+			// confirm the table being saved will have a complete leadership set
+			// once this submit is applied: one Head Judge (HJ) for the table
+			// (chosen in the head_judge_choose dropdown and actually assigned to
+			// a flight here), plus a Lead Judge (LJ) for every flight on a
+			// multi-flight table EXCEPT the flight the Head Judge sits on (the
+			// HJ leads that one). Single-flight tables need only the HJ. The
+			// consensus workflow relies on these roles, so an incomplete set is
+			// rejected and nothing is saved. Enforced only when at least one
+			// judge is being assigned - clearing a table is still allowed.
+			// A client-side mirror (admin/judging_assign.admin.php) catches this
+			// first with a specific message; this is the server-side guarantee.
+			if ((isset($_POST['random'])) && (is_array($_POST['random']))) {
+
+				$guard_assigned = array();    // bid => flight (final assigned state)
+				$guard_lj_flights = array();  // flight numbers that will have an LJ
+
+				foreach ($_POST['random'] as $g_random) {
+					$g_flight = (isset($_POST['assignFlight'.$g_random])) ? (int) $_POST['assignFlight'.$g_random] : 0;
+					if ($g_flight > 0) {
+						$guard_assigned[(int) $_POST['bid'.$g_random]] = $g_flight;
+						if (!empty($_POST['lead_judge'.$g_random])) $guard_lj_flights[] = $g_flight;
+					}
+				}
+
+				if (!empty($guard_assigned)) {
+
+					$guard_hj = (isset($_POST['head_judge_choose'])) ? trim((string) $_POST['head_judge_choose']) : "";
+
+					if (($guard_hj === "") || (!isset($guard_assigned[(int) $guard_hj]))) {
+						$errors = TRUE;
+						$error_output[] = "A Head Judge must be selected for this table and must be assigned to a flight on it before the assignment can be saved.";
+					}
+					else {
+						$guard_hj_flight = $guard_assigned[(int) $guard_hj];
+						$guard_flights = array_unique(array_values($guard_assigned));
+						if (count($guard_flights) > 1) {
+							sort($guard_flights);
+							foreach ($guard_flights as $g_f) {
+								if ($g_f == $guard_hj_flight) continue; // HJ leads their own flight
+								if (!in_array($g_f, $guard_lj_flights)) {
+									$errors = TRUE;
+									$error_output[] = "Flight ".$g_f." needs a Lead Judge before this multi-flight table can be saved.";
+								}
+							}
+						}
+					}
+
+				} // end if (!empty($guard_assigned))
+
+			} // end role completeness guard
+
+			if (!$errors) {
+
 			foreach ($_POST['random'] as $random) {
 
 				$roles = array();
@@ -193,6 +248,8 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 				}
 		
 			} // end if ((isset($_POST['head_judge_choose'])) && (!empty($_POST['head_judge_choose'])))
+
+			} // end if (!$errors) - role completeness guard passed
 
 	  	} // end if ($_SESSION['jPrefsQueued'] == "N")
 

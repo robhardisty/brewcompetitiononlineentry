@@ -793,7 +793,7 @@ $(document).ready(function() {
 </div><!-- ./modal -->
 <?php } ?>
 
-<form name="form1" method="post" action="<?php echo $base_url; ?>includes/process.inc.php?action=update&amp;dbTable=<?php echo $judging_assignments_db_table; ?>&amp;filter=<?php echo $filter; ?>&amp;limit=<?php echo $row_rounds['flightRound']; ?>&amp;view=<?php echo $_SESSION['jPrefsQueued']; ?>&amp;id=<?php echo $row_tables_edit['id']; ?>">
+<form name="form1" method="post" onsubmit="return (typeof validate_roles === 'function') ? validate_roles(event) : true;" action="<?php echo $base_url; ?>includes/process.inc.php?action=update&amp;dbTable=<?php echo $judging_assignments_db_table; ?>&amp;filter=<?php echo $filter; ?>&amp;limit=<?php echo $row_rounds['flightRound']; ?>&amp;view=<?php echo $_SESSION['jPrefsQueued']; ?>&amp;id=<?php echo $row_tables_edit['id']; ?>">
 <input type="hidden" name="user_session_token" value ="<?php if (isset($_SESSION['user_session_token'])) echo htmlspecialchars($_SESSION['user_session_token'], ENT_QUOTES, 'UTF-8'); ?>">
 <?php if ($_SESSION['jPrefsQueued'] == "N") { ?>
 <script type='text/javascript'>
@@ -843,6 +843,85 @@ $(document).ready(function() {
   $("#head-judge-choose").hide();
   <?php } ?>
 });
+
+// Role completeness guard (hard stop, client side). Blocks the save unless the
+// table being assigned has one Head Judge, plus a Lead Judge on every flight of
+// a multi-flight table except the flight the Head Judge sits on. Mirrors the
+// server-side guard in includes/process/process_judging_assignments.inc.php.
+// Only Traditional judging (where the Head-Judge dropdown exists) is enforced.
+function validate_roles(e) {
+
+  // Block the submit AND clear the global "Working..." loader that the site-wide
+  // $("form").submit() handler shows (it auto-hides only after 30s, so a plain
+  // cancel would leave it stuck). stopImmediatePropagation keeps that handler
+  // from firing when it runs after this one; the deferred hide is a safety net.
+  function block(msg) {
+    if (e) {
+      if (e.preventDefault) e.preventDefault();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    }
+    window.setTimeout(function() { $("#loader-submit").stop(true, true).hide(); }, 0);
+    alert(msg);
+    return false;
+  }
+
+  if ($("#head-judge-select").length === 0) return true; // not Traditional mode
+
+  var assigned = [];        // {bid, flight, lj}
+  var flights = {};         // flight number -> true
+  var lj_flights = {};      // flight number -> true (has a Lead Judge)
+
+  $('input[name^="bid"]').each(function() {
+    var nm = $(this).attr("name");          // bid<random>
+    var random = nm.substring(3);
+    var $flightEl = $('[name="assignFlight' + random + '"]');
+    if ($flightEl.length === 0) return;
+    var flight = parseInt($flightEl.val(), 10);
+    if (isNaN(flight) || flight <= 0) return; // not assigned after this save
+    var lj = $("#lead_judge" + random).is(":checked");
+    assigned.push({ bid: String($(this).val()), flight: flight, lj: lj });
+    flights[flight] = true;
+    if (lj) lj_flights[flight] = true;
+  });
+
+  if (assigned.length === 0) return true; // clearing the table is allowed
+
+  // 1) One Head Judge, who must be one of the assigned judges.
+  var hj = $("#head-judge-select").val();
+  if (!hj) {
+    return block("Please choose a Head Judge for this table before saving.\n\nThe consensus workflow needs exactly one Head Judge per table.");
+  }
+  var hj_flight = null;
+  for (var i = 0; i < assigned.length; i++) {
+    if (assigned[i].bid === String(hj)) { hj_flight = assigned[i].flight; break; }
+  }
+  if (hj_flight === null) {
+    return block("The selected Head Judge must also be assigned to a flight on this table.\n\nAssign them to a flight, or choose a different Head Judge, before saving.");
+  }
+
+  // 2) Every flight on a multi-flight table needs a Lead Judge,
+  //    except the flight the Head Judge sits on.
+  var flight_list = Object.keys(flights);
+  if (flight_list.length > 1) {
+    var missing = [];
+    for (var j = 0; j < flight_list.length; j++) {
+      var f = parseInt(flight_list[j], 10);
+      if (f === hj_flight) continue;
+      if (!lj_flights[f]) missing.push(f);
+    }
+    if (missing.length > 0) {
+      missing.sort(function(a, b) { return a - b; });
+      var many = missing.length > 1;
+      return block("This table has more than one flight, so each flight needs a Lead Judge.\n\n" +
+            (many ? "Flights " : "Flight ") + missing.join(", ") + (many ? " still need" : " still needs") +
+            " a Lead Judge. Check the “Lead Judge for the selected flight” box for one judge in " +
+            (many ? "each of those flights" : "that flight") + ".\n\n" +
+            "The Head Judge already leads Flight " + hj_flight + ".");
+    }
+  }
+
+  return true;
+}
 </script>
 
 <?php if ($filter == "judges") { ?>
