@@ -124,6 +124,9 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 					'brewBoxNum' => blank_to_null($box_number),
 					'brewPaid' => blank_to_null($paid)
 				);			
+				// Stamp the paid-date only on a 0->1 transition, so an entry
+				// already paid keeps its original paid time (see process_brewing).
+				if (($paid == 1) && ($row_enum['brewPaid'] != 1)) $data['brewPaidDate'] = date('Y-m-d H:i:s');
 				$db_conn->where ('id', $eid);
 				$result = $db_conn->update ($update_table, $data);
 				if (!$result) {

@@ -31,8 +31,10 @@ if ($section == "list") {
 
 				// Ownership check: only mark an entry paid if it belongs to the current session's user,
 				// preventing a logged-in user from marking another user's entries as paid via a forged view param.
+				// brewPaidDate stamps when payment completed (these ids come from the unpaid cart, so this
+				// is always a 0->1 transition) - used to identify entries paid after a category filled.
 				$update_table = $prefix."brewing";
-				$data = array('brewPaid' => 1);
+				$data = array('brewPaid' => 1, 'brewPaidDate' => date('Y-m-d H:i:s'));
 				$db_conn->where ('id', $value);
 				$db_conn->where ('brewBrewerID', $_SESSION['user_id']);
 				$result = $db_conn->update ($update_table, $data);
@@ -41,6 +43,25 @@ if ($section == "list") {
 					$errors = TRUE;
 				}
 
+			}
+
+			// Paid counts just changed, so refresh each table/medal-group's
+			// at-limit flags (brewStyleAtLimit) now - otherwise a category that
+			// just hit its paid limit wouldn't close to new entries until the
+			// next page that happens to recompute it. Only in Tables Planning
+			// Mode, where table entry limits are active.
+			if ((isset($_SESSION['jPrefsTablePlanning'])) && ($_SESSION['jPrefsTablePlanning'] == 1)) {
+				// table_limit() lives in process.lib.php, which isn't loaded on the
+				// list page where this PayPal return runs - pull it in explicitly.
+				require_once(LIB.'process.lib.php');
+				$db_conn->where('tableEntryLimit IS NOT NULL');
+				$rows_tl_refresh = $db_conn->get($prefix."judging_tables", null, "tableStyles");
+				if (is_array($rows_tl_refresh)) {
+					foreach ($rows_tl_refresh as $row_tl_refresh) {
+						$tl_sids = explode(",", $row_tl_refresh['tableStyles']);
+						if ((!empty($tl_sids)) && (!empty($tl_sids[0]))) table_limit($tl_sids[0], 1);
+					}
+				}
 			}
 
 		}

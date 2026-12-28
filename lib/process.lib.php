@@ -532,11 +532,14 @@ function table_limit($style_id,$planning) {
 		// the limit, mark all associated styles as "at limit."
 		if ((!empty($table_id)) && (!empty($table_limit)) && (!empty($table_style_ids))) {
 
-			// Call established function to get total entry count of the 
-			// table's defined styles.
-			$total_table_entries = get_table_info("1","count_total",$table_id,"default","default");
+			// Count PAID entries at the table (not paid+unpaid). A table/medal
+			// group closes when it reaches its limit in paid entries, so an
+			// unpaid entry never occupies a slot - only paying does. This makes
+			// the cap self-regulating ("first to pay is in") and removes the need
+			// to purge unpaid entries to free capacity.
+			$total_table_entries = get_table_info("1","count_paid",$table_id,"default","default");
 
-			// If the total entries for that table are at or beyond limit,
+			// If the paid entries for that table are at or beyond limit,
 			// designate each style at the table as "at limit" (true) in the styles
 			// DB table.
 			if ($total_table_entries >= $table_limit) {

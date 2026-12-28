@@ -556,6 +556,21 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 		}
 
+		// brewPaidDate: stamp the moment an entry becomes paid, preserve the
+		// original stamp on later edits of an already-paid entry (so it keeps
+		// reflecting WHEN it was paid, not when it was last touched), and leave
+		// it NULL while unpaid. Used to identify entries paid after a category
+		// filled, for refunds.
+		$brewPaidDate = NULL;
+		if ($brewPaid == 1) {
+			$brewPaidDate = date('Y-m-d H:i:s', time());
+			if (($action == "edit") && (!empty($id))) {
+				$db_conn->where("id", $id);
+				$row_prior_paid = $db_conn->getOne($prefix."brewing", "brewPaid,brewPaidDate");
+				if (($row_prior_paid) && ($row_prior_paid['brewPaid'] == 1) && (!empty($row_prior_paid['brewPaidDate']))) $brewPaidDate = $row_prior_paid['brewPaidDate'];
+			}
+		}
+
 		$update_table = $prefix."brewing";
 		$data = array(
 			'brewName' => blank_to_null($brewName),
@@ -572,6 +587,7 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 			'brewBrewerFirstName' => blank_to_null($brewBrewerFirstName),
 			'brewBrewerLastName' => blank_to_null($brewBrewerLastName),
 			'brewPaid' => blank_to_null($brewPaid),
+			'brewPaidDate' => blank_to_null($brewPaidDate),
 			'brewInfoOptional' => blank_to_null($brewInfoOptional),
 			'brewAdminNotes' => blank_to_null($brewAdminNotes),
 			'brewStaffNotes' => blank_to_null($brewStaffNotes),
