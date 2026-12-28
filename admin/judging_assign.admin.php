@@ -1002,30 +1002,55 @@ function validate_roles(e) {
     return false;
   }
 
-  var n = 0, hj = 0, lj = 0;
+  var n = 0, hjCount = 0, hjFlight = null;
+  var flightCount = {}, flightLJ = {};
   $('input[name^="bid"]').each(function() {
     var random = $(this).attr("name").substring(3);
     // Assigned when the "Assign to this Table/Round" radio is picked (round > 0).
     var round = parseInt($('input[name="assignRound' + random + '"]:checked').val(), 10);
     if (isNaN(round) || round <= 0) return;
+    // Pair number from the "Judging Pair" selector (reuses the flight field).
+    var flight = parseInt($('select[name="assignFlight' + random + '"]').val(), 10);
+    if (isNaN(flight) || flight < 1) flight = 1;
     n++;
-    if ($('input[name="head_judge' + random + '"]').is(":checked")) hj++;
-    else if ($('input[name="lead_judge' + random + '"]').is(":checked")) lj++;
+    flightCount[flight] = (flightCount[flight] || 0) + 1;
+    if (!(flight in flightLJ)) flightLJ[flight] = 0;
+    if ($('input[name="head_judge' + random + '"]').is(":checked")) { hjCount++; hjFlight = flight; }
+    else if ($('input[name="lead_judge' + random + '"]').is(":checked")) { flightLJ[flight]++; }
   });
 
   if (n === 0) return true; // clearing the table is allowed
 
-  if (n % 2 !== 0) {
-    return block("Judging is done in pairs, so this table needs an even number of judges before saving.");
-  }
-  if (hj !== 1) {
+  if (hjCount !== 1) {
     return block("Choose exactly one Head Judge for this table before saving.");
   }
-  var need_lj = (n / 2) - 1;
-  if (lj !== need_lj) {
-    return block("This table has " + n + " judges (" + (n / 2) + " pairs), so it needs 1 Head Judge and " +
-                 need_lj + " Lead Judge" + (need_lj === 1 ? "" : "s") + " — one lead per pair.");
+
+  // Every judging pair must be exactly two judges.
+  var pairs = Object.keys(flightCount);
+  for (var p = 0; p < pairs.length; p++) {
+    var f = parseInt(pairs[p], 10);
+    if (flightCount[f] !== 2) {
+      return block("Each judging pair must have exactly two judges.\n\nPair " + f + " has " + flightCount[f] +
+                   ". Use the “Judging Pair” selector so every assigned judge is grouped into a pair of two.");
+    }
   }
+
+  // The Head Judge leads their own pair; every other pair needs one Lead Judge.
+  for (var q = 0; q < pairs.length; q++) {
+    var g = parseInt(pairs[q], 10);
+    if (g === hjFlight) {
+      if (flightLJ[g] > 0) {
+        return block("The Head Judge already leads Pair " + g + ", so that pair should not also have a Lead Judge.\n\n" +
+                     "Uncheck Lead Judge for the Head Judge's pair, or move the Head Judge to a different pair.");
+      }
+      continue;
+    }
+    if (flightLJ[g] !== 1) {
+      return block("Pair " + g + " needs exactly one Lead Judge before saving.\n\n" +
+                   "Every pair the Head Judge is not in must have its own Lead Judge.");
+    }
+  }
+
   return true;
 }
 </script>

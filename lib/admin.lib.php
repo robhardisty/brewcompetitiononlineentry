@@ -1443,7 +1443,26 @@ function assign_to_table($tid,$bid,$filter,$total_flights,$round,$location,$tabl
 
 	}
 
-	if ($queued == "Y") $r .= '<input type="hidden" name="assignFlight'.$random.'" value="1">';
+	if ($queued == "Y") {
+
+		// Judging pair selector (Queued). Queued has no entry-flights, but we
+		// reuse the flight field to group each judge into a PAIR: assignFlight
+		// holds the pair number. The coordinator pairs judges here (one Head
+		// Judge pair, plus one Lead Judge for every other pair); entries stay in
+		// the shared pool and are NOT assigned to flights. This replaces the old
+		// hardcoded assignFlight=1 that forced every queued judge into one group.
+		// 8 pairs (16 judges) is well beyond any realistic table.
+		$r .= '<div class="form-group" style="padding-top:8px;">';
+		$r .= '<label for="assignFlight'.$random.'" class="small" style="display:block;margin-bottom:2px;"><i class="fa fa-users"></i> Judging Pair</label>';
+		$r .= '<select class="form-control input-sm" id="assignFlight'.$random.'" name="assignFlight'.$random.'" '.$disabled.' style="width:auto;display:inline-block;">';
+		for ($p = 1; $p <= 8; $p++) {
+			$pair_selected = (already_assigned($bid,$tid,$p,$round)) ? "selected" : "";
+			$r .= '<option value="'.$p.'" '.$pair_selected.'>Pair '.$p.'</option>';
+		}
+		$r .= '</select>';
+		$r .= '</div>';
+
+	}
 
 	$r .= "</section>";
 

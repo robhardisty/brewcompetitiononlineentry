@@ -256,39 +256,76 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 	  	if ($_SESSION['jPrefsQueued'] == "Y") {
 
 			// Role completeness guard (hard stop) for Queued judging. Queued has
-			// no flights - one shared pool judged by pairs - so the rule is by
-			// count: judging is done in pairs, each pair has one lead, and the
-			// Head Judge leads their own pair. A table being saved needs an EVEN
-			// number of judges, exactly one Head Judge, and (judges / 2) - 1 Lead
-			// Judges. Only enforced when judges are being assigned; clearing a
-			// table is allowed. Client-side mirror lives in judging_assign.admin.php;
-			// this is the server-side guarantee.
+			// no entry-flights - one shared pool - but we reuse the flight field
+			// (assignFlight) to group judges into PAIRS: each distinct flight
+			// number is one judging pair. The rule mirrors Traditional's
+			// per-flight leadership: every pair is exactly two judges, there is
+			// exactly one Head Judge (who leads their own pair), and every OTHER
+			// pair has exactly one Lead Judge. This structurally guarantees the
+			// Head Judge and each Lead Judge sit in DIFFERENT pairs. Only enforced
+			// when judges are being assigned; clearing a table is allowed. A
+			// client-side mirror lives in judging_assign.admin.php; this is the
+			// server-side guarantee.
 			if ((isset($_POST['random'])) && (is_array($_POST['random']))) {
 
-				$guard_n = 0; $guard_hj = 0; $guard_lj = 0;
+				$q_assigned = array();      // bid => pair (flight)
+				$q_flight_count = array();  // pair => judge count
+				$q_flight_lj = array();     // pair => Lead Judge count
+				$q_hj_count = 0;
+				$q_hj_flight = 0;
+
 				foreach ($_POST['random'] as $g_random) {
 					$g_round = (isset($_POST['assignRound'.$g_random])) ? (int) $_POST['assignRound'.$g_random] : 0;
-					if ($g_round > 0) {
-						$guard_n++;
-						if (!empty($_POST['head_judge'.$g_random])) $guard_hj++;
-						elseif (!empty($_POST['lead_judge'.$g_random])) $guard_lj++;
-					}
+					if ($g_round <= 0) continue; // not assigned after this save
+					$g_flight = (isset($_POST['assignFlight'.$g_random])) ? (int) $_POST['assignFlight'.$g_random] : 1;
+					if ($g_flight < 1) $g_flight = 1;
+					$g_bid = (int) $_POST['bid'.$g_random];
+
+					$q_assigned[$g_bid] = $g_flight;
+					$q_flight_count[$g_flight] = (isset($q_flight_count[$g_flight]) ? $q_flight_count[$g_flight] : 0) + 1;
+					if (!isset($q_flight_lj[$g_flight])) $q_flight_lj[$g_flight] = 0;
+
+					if (!empty($_POST['head_judge'.$g_random])) { $q_hj_count++; $q_hj_flight = $g_flight; }
+					elseif (!empty($_POST['lead_judge'.$g_random])) { $q_flight_lj[$g_flight]++; }
 				}
 
-				if ($guard_n > 0) {
-					if (($guard_n % 2) !== 0) {
-						$errors = TRUE;
-						$error_output[] = "Judging is done in pairs, so this table needs an even number of judges before the assignment can be saved.";
-					}
-					elseif ($guard_hj !== 1) {
+				if (!empty($q_assigned)) {
+
+					if ($q_hj_count !== 1) {
 						$errors = TRUE;
 						$error_output[] = "This table needs exactly one Head Judge before the assignment can be saved.";
 					}
-					elseif ($guard_lj !== (($guard_n / 2) - 1)) {
-						$errors = TRUE;
-						$error_output[] = "This table has ".$guard_n." judges (".($guard_n / 2)." pairs), so it needs 1 Head Judge and ".(($guard_n / 2) - 1)." Lead Judge(s) - one lead per pair.";
+					else {
+
+						// Every pair must be exactly two judges.
+						foreach ($q_flight_count as $q_f => $q_c) {
+							if ($q_c !== 2) {
+								$errors = TRUE;
+								$error_output[] = "Each judging pair must have exactly two judges. Pair ".$q_f." has ".$q_c.".";
+							}
+						}
+
+						// The Head Judge leads their own pair; every other pair
+						// needs exactly one Lead Judge.
+						if (!$errors) {
+							foreach ($q_flight_count as $q_f => $q_c) {
+								if ($q_f == $q_hj_flight) {
+									if ($q_flight_lj[$q_f] > 0) {
+										$errors = TRUE;
+										$error_output[] = "The Head Judge already leads Pair ".$q_f.", so that pair should not also have a Lead Judge.";
+									}
+									continue;
+								}
+								if ($q_flight_lj[$q_f] !== 1) {
+									$errors = TRUE;
+									$error_output[] = "Pair ".$q_f." needs exactly one Lead Judge before the assignment can be saved.";
+								}
+							}
+						}
+
 					}
-				}
+
+				} // end if (!empty($q_assigned))
 
 			} // end Queued role completeness guard
 
@@ -309,7 +346,11 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 				$bid = sterilize($_POST['bid'.$random]);
 				$assignment = sterilize($_POST['assignment'.$random]);
 				$assignTable = sterilize($id);
-				$assignFlight = 1;
+				// Pair number chosen on the assign screen (reusing the flight
+				// field). Defaults to pair 1 so a single-pair table still works
+				// even if the selector is somehow absent.
+				$assignFlight = (isset($_POST['assignFlight'.$random])) ? (int) sterilize($_POST['assignFlight'.$random]) : 1;
+				if ($assignFlight < 1) $assignFlight = 1;
 				$assignRound = sterilize($_POST['assignRound'.$random]);
 				$assignLocation = sterilize($_POST['assignLocation'.$random]);
 				$assignPlanning = sterilize($_SESSION['jPrefsTablePlanning']);
@@ -350,9 +391,9 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 					$db_conn->where("bid", sterilize($_POST['bid'.$random]));
 					$db_conn->where("assignTable", $assignTable);
 					$db_conn->where("assignRound", sterilize($_POST['assignRound'.$random]));
-					$row_flights = $db_conn->getOne($judging_assignments_db_table, "COUNT(*) as 'count'");
+					$row_flights = $db_conn->getOne($judging_assignments_db_table, "id");
 
-					if ($row_flights['count'] == 0) {
+					if ($db_conn->count == 0) {
 
 						$update_table = $prefix."judging_assignments";
 						$result = $db_conn->insert ($update_table, $data);
@@ -363,7 +404,39 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 					}
 
+					else {
+
+						// Already assigned to this table/round: persist the pair
+						// (assignFlight) and role just set. The queued branch used
+						// to only ever insert, so moving a judge to a different
+						// pair - or changing their role - never actually saved.
+						$update_table = $prefix."judging_assignments";
+						$db_conn->where ('id', sterilize($row_flights['id']));
+						$result = $db_conn->update ($update_table, $data);
+						if (!$result) {
+							$error_output[] = $db_conn->getLastError();
+							$errors = TRUE;
+						}
+
+					}
+
 				} // end if (((isset($_POST['unassign'.$random])) && ($_POST['unassign'.$random] == 0)) && ((isset($_POST['assignRound'.$random])) && ($_POST['assignRound'.$random] > 0)))
+
+				// One Lead Judge per pair (Queued): if this judge was just made
+				// Lead Judge, strip the LJ role from any OTHER judge in the same
+				// pair (assignTable + assignFlight). Only rows whose role is
+				// exactly 'LJ' are touched, so a Head Judge's 'HJ' is never
+				// disturbed. Mirrors the Traditional per-flight enforcement above.
+				if (($assignRoles == "LJ") && ((isset($_POST['assignRound'.$random])) && ($_POST['assignRound'.$random] > 0))) {
+
+					$update_table = $prefix."judging_assignments";
+					$db_conn->where ('assignTable', $assignTable);
+					$db_conn->where ('assignFlight', $assignFlight);
+					$db_conn->where ('bid', sterilize($_POST['bid'.$random]), '!=');
+					$db_conn->where ('assignRoles', 'LJ');
+					$result = $db_conn->update ($update_table, array('assignRoles' => null));
+
+				} // end one-Lead-Judge-per-pair enforcement
 
 				// If already assigned but updating judge roles...
 				if (($roles_only_update) && ($_POST['id'.$random] > 0)) {

@@ -4852,6 +4852,57 @@ function entry_flight_assignment($eid,$table_id) {
  * authority), otherwise an array:
  *   [ 'authorized' => bool, 'table' => <id>, 'flight' => <n> ]
  */
+/**
+ * Soft cross-pair warning (Queued judging only).
+ *
+ * Queued judging shares one entry pool across all pairs; nothing ties an entry
+ * to a specific pair, so two pairs can physically grab the same bottle. The
+ * official consensus/Mini-BoS row is one-per-entry (last write wins), so this
+ * surfaces the collision rather than letting it happen silently. Returns TRUE
+ * when some OTHER judge, in a DIFFERENT pair (assignFlight) than $uid on the
+ * entry's table, already has an evaluation for $eid. Non-blocking - callers
+ * show a warning, they do not stop the judge. Always FALSE in Traditional mode
+ * (entries are flight-assigned there, so cross-pair co-judging doesn't arise).
+ */
+function entry_other_pair_judging($uid,$eid) {
+	require(CONFIG.'config.php');
+	$db_conn = new MysqliDb($connection);
+
+	$row_pref = $db_conn->getOne($prefix."judging_preferences", "jPrefsQueued");
+	if ((!$row_pref) || ($row_pref['jPrefsQueued'] != "Y")) return FALSE;
+
+	// The entry's table (queued keeps every entry in flight 1 of the pool, but
+	// the table it belongs to is still real).
+	$db_conn->where('flightEntryID', $eid);
+	$db_conn->orderBy('id', 'DESC');
+	$row_flight = $db_conn->getOne($prefix."judging_flights", "flightTable");
+	if (!$row_flight) return FALSE;
+	$table_id = $row_flight['flightTable'];
+
+	// This judge's pair on that table.
+	$db_conn->where('bid', $uid);
+	$db_conn->where('assignTable', $table_id);
+	$row_me = $db_conn->getOne($prefix."judging_assignments", "assignFlight");
+	if (!$row_me) return FALSE;
+	$my_pair = (int) $row_me['assignFlight'];
+
+	// Any evaluation for this entry from a judge in a different pair?
+	$db_conn->where('eid', $eid);
+	$rows_evals = $db_conn->get($prefix."evaluation", null, "evalJudgeInfo");
+	if (!is_array($rows_evals)) return FALSE;
+
+	foreach ($rows_evals as $row_eval_judge) {
+		if ((int) $row_eval_judge['evalJudgeInfo'] === (int) $uid) continue; // my own eval
+		$db_conn->where('bid', $row_eval_judge['evalJudgeInfo']);
+		$db_conn->where('assignTable', $table_id);
+		$row_other = $db_conn->getOne($prefix."judging_assignments", "assignFlight");
+		if (!$row_other) continue; // evaluator has no assignment on this table - skip
+		if ((int) $row_other['assignFlight'] !== $my_pair) return TRUE;
+	}
+
+	return FALSE;
+}
+
 function judge_consensus_authority($uid,$eid) {
 	require(CONFIG.'config.php');
 	$db_conn = new MysqliDb($connection);

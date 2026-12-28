@@ -363,6 +363,15 @@ if ($entry_found) {
     $entry_info_html .= sprintf("<div class=\"alert alert-info\"><strong><i class=\"fa fa-info-circle\"></i> %s:</strong> %s</div>",$label_please_note,$evaluation_info_072);
   }
 
+  // Soft cross-pair warning (Queued only, non-blocking): another judging pair
+  // has already started scoring this entry. The shared pool doesn't stop two
+  // pairs grabbing the same bottle, and the official consensus/Mini-BoS row is
+  // one-per-entry (last write wins), so surface it instead of letting pairs
+  // silently collide. See entry_other_pair_judging() in lib/common.lib.php.
+  if ((function_exists('entry_other_pair_judging')) && (entry_other_pair_judging($_SESSION['user_id'],$eid))) {
+    $entry_info_html .= "<div class=\"alert alert-warning\"><strong><i class=\"fa fa-exclamation-triangle\"></i> Heads up:</strong> Another judging pair has already started scoring this entry. In queued judging each entry should be judged by a single pair &mdash; check with your table&rsquo;s Head Judge before continuing so two pairs don&rsquo;t overwrite each other&rsquo;s consensus score or Mini-BoS selection.</div>";
+  }
+
   // Build entry info display
   //$entry_info_html .= "<h3>".$label_info." <a id=\"show-hide-entry-info-btn\" data-bs-toggle=\"collapse\" href=\"#scoresheet-entry-info\" aria-controls=\"scoresheet-entry-info\"><i id=\"toggle-icon-entry-info\" class=\"fa fa-chevron-circle-up\"></i></a></h3>";
 
