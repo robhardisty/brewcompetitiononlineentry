@@ -518,6 +518,23 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 	if ($action == "add") {
 
+		// Server-side enforcement of the per-table/medal-group PAID cap. The add
+		// form only DISABLES an at-limit style in the dropdown, which is a UI hint
+		// that can be stale if a payment filled the category after the page loaded
+		// (or be bypassed). Re-check here authoritatively: recompute the chosen
+		// style's table from the live paid count - which also refreshes
+		// brewStyleAtLimit - and refuse the entry if the category is already full.
+		if (($row_table_planning['jPrefsTablePlanning'] == 1) && (!empty($row_style_name['id']))) {
+			table_limit($row_style_name['id'], 1);
+			if (style_at_limit($styleFix, $style[1])) {
+				$insertGoTo = $base_url."index.php?section=list&msg=17";
+				$insertGoTo = prep_redirect_link($insertGoTo);
+				$redirect_go_to = sprintf("Location: %s", $insertGoTo);
+				header($redirect_go_to);
+				exit();
+			}
+		}
+
 		if ($row_user['userLevel'] <= 1) {
 
 			$db_conn->where("uid", $_POST['brewBrewerID']);
@@ -865,6 +882,20 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 	} // end if ($action == "add")
 
 	if ($action == "edit") {
+
+		// Same PAID-cap guard as the add path, but only when the edit moves the
+		// entry INTO a different style (category change) - editing an entry that
+		// is already in a full category must still be allowed.
+		if (($row_table_planning['jPrefsTablePlanning'] == 1) && (!empty($row_style_name['id'])) && (isset($_POST['brewEditStyle'])) && ($_POST['brewStyle'] != $_POST['brewEditStyle'])) {
+			table_limit($row_style_name['id'], 1);
+			if (style_at_limit($styleFix, $style[1])) {
+				$insertGoTo = $base_url."index.php?section=list&msg=17";
+				$insertGoTo = prep_redirect_link($insertGoTo);
+				$redirect_go_to = sprintf("Location: %s", $insertGoTo);
+				header($redirect_go_to);
+				exit();
+			}
+		}
 
 		// Before processing the edit, determine the style of the entry
 		// as stored in the DB

@@ -140,6 +140,22 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 	} // end foreach
 
+	// Checking in may have marked entries paid above, which changes a table's
+	// paid count - refresh each limited table's at-limit flag (brewStyleAtLimit)
+	// so the add-entry form reflects it. Tables Planning Mode only. table_limit()
+	// lives in process.lib.php, not loaded here, so pull it in explicitly.
+	if ((isset($_SESSION['jPrefsTablePlanning'])) && ($_SESSION['jPrefsTablePlanning'] == 1)) {
+		require_once(LIB.'process.lib.php');
+		$db_conn->where('tableEntryLimit IS NOT NULL');
+		$rows_tl_bc = $db_conn->get($prefix."judging_tables", null, "tableStyles");
+		if (is_array($rows_tl_bc)) {
+			foreach ($rows_tl_bc as $row_tl_bc) {
+				$tl_ids_bc = explode(",", $row_tl_bc['tableStyles']);
+				if ((!empty($tl_ids_bc)) && (!empty($tl_ids_bc[0]))) table_limit($tl_ids_bc[0], 1);
+			}
+		}
+	}
+
 	$_SESSION['barcode_entry_list'] = $entries_updated;
 	$_SESSION['flag_jnum'] = $flag_jnum;
 	$_SESSION['flag_enum'] = $flag_enum;

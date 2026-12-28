@@ -543,6 +543,7 @@ $header_text_046 = "You have registered.";
 $header_text_047 = "You have reached the entry limit.";
 $header_text_048 = "Your entry was not added.";
 $header_text_049 = "You have reached the entry limit for the subcategory.";
+$header_text_120 = "This category has reached its entry limit and is closed to new entries.";
 $header_text_050 = "Set Up: Install DB Tables and Data";
 $header_text_051 = "Set Up: Create Admin User";
 $header_text_052 = "Set Up: Add Admin User Info";
