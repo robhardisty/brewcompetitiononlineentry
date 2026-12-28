@@ -425,9 +425,12 @@ if ($totalRows_log > 0) {
 			if ($row_log['brewPaid'] == 0) $entry_output .= "<br><span class=\"text-danger\">".$label_paid." <i class=\"fa fa-sm fa-times\"></i></span>";
 			else $entry_output .= "<br><span class=\"text-success\">".$label_paid." <i class=\"fa fa-sm fa-fw fa-check\"></i></span>";
 			// Category-full notice: this entry is unpaid and its category has hit
-			// its paid-entry limit. Under the soft cap a late payment may still go
-			// through, so warn rather than hard-block (see style_at_limit()).
-			if (($row_log['brewPaid'] == 0) && (function_exists('style_at_limit')) && (style_at_limit($row_log['brewCategorySort'],$row_log['brewSubCategory']))) $entry_output .= "<br><span class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle\"></i> This category has reached its paid-entry limit. Pay right away to try to secure a spot &mdash; if the category is already full, your entry may be refunded and removed.</span>";
+			// its paid-entry limit, so it can no longer win a slot. New entries to
+			// a full category are blocked server-side (process_brewing), but an
+			// entry that was already unpaid when the category filled lingers - tell
+			// the brewer to delete it so it isn't swept into their bundled payment
+			// (which would then be refunded). See style_at_limit().
+			if (($row_log['brewPaid'] == 0) && (function_exists('style_at_limit')) && (style_at_limit($row_log['brewCategorySort'],$row_log['brewSubCategory']))) $entry_output .= "<br><span class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle\"></i> This category has reached its paid-entry limit. Please delete this entry before proceeding to pay for your entries. If this entry does get processed for payment, it will be removed and your entry fee refunded.</span>";
 			if ($row_log['brewReceived'] == 0) $entry_output .= "<br><span class=\"text-danger\">".$label_received." <i class=\"fa fa-sm fa-times\"></i></span>";
 			else $entry_output .= "<br><span class=\"text-success\">".$label_received." <i class=\"fa fa-sm fa-fw fa-check\"></i></span>";
 		}
@@ -714,7 +717,7 @@ if ($totalRows_log > 0) {
 			else $entry_output_cards .= sprintf("<li><strong>%s:</strong> %s</li>", $label_confirmed, yes_no($row_log['brewConfirmed'],$base_url,4));
 			$entry_output_cards .= sprintf("<li><strong>%s:</strong> %s</li>", $label_paid, yes_no($row_log['brewPaid'],$base_url,4));
 			// Category-full notice (cards view) - mirrors the row view above.
-			if (($row_log['brewPaid'] == 0) && (function_exists('style_at_limit')) && (style_at_limit($row_log['brewCategorySort'],$row_log['brewSubCategory']))) $entry_output_cards .= "<li class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle\"></i> This category has reached its paid-entry limit. Pay right away to try to secure a spot &mdash; if it is already full, your entry may be refunded and removed.</li>";
+			if (($row_log['brewPaid'] == 0) && (function_exists('style_at_limit')) && (style_at_limit($row_log['brewCategorySort'],$row_log['brewSubCategory']))) $entry_output_cards .= "<li class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle\"></i> This category has reached its paid-entry limit. Please delete this entry before proceeding to pay for your entries. If this entry does get processed for payment, it will be removed and your entry fee refunded.</li>";
 			$entry_output_cards .= sprintf("<li><strong>%s:</strong> %s</li>", $label_received, yes_no($row_log['brewReceived'],$base_url,4));
 			if (!empty($allergen_info)) {
 				$entry_output_cards .= "<div style=\"padding: .6em\" class=\"mt-2 badge text-bg-danger text-wrap\">";
