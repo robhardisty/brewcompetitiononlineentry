@@ -94,7 +94,7 @@ else {
 		$primary_page_info .= sprintf("<i class=\"me-1 fa fa-fw fa-lg fa-exclamation-circle text-danger-emphasis\"></i>  %s <strong class=\" text-danger-emphasis\">%s %s ",$pay_text_011,$total_not_paid,$pay_text_012);
 		if ($total_not_paid == "1") $primary_page_info .= sprintf("%s</strong>:",strtolower($label_entry)); else $primary_page_info .= sprintf("%s</strong>:",strtolower($label_entries));
 		$primary_page_info .= "</small></p>";
-		$primary_page_info .= "<ul class=\"ms-5 list-unstyled\">";
+		$primary_page_info .= "<div class=\"row row-cols-1 row-cols-md-2 g-3 ms-1 mb-2\">";
 			foreach ($rows_log_confirmed as $row_log_confirmed) {
 				if ($row_log_confirmed['brewPaid'] != "1") {
 					$entry_name = html_entity_decode($row_log_confirmed['brewName'],ENT_QUOTES|ENT_XML1,"UTF-8");
@@ -107,18 +107,40 @@ else {
 					// not touched) - this only warns the brewer, at the point of
 					// payment, that this entry can't win a slot and should be deleted
 					// before paying, matching the notice on the My Entries list.
+					// Each unpaid entry is its own card, so a Delete action is tied
+					// unambiguously to one entry (not a single trash under the whole list).
+					// Only an at-limit entry gets a Delete button; the others are ones the
+					// brewer means to pay for. Fee math is untouched - display + a delete link.
 					$cat_full_note = "";
+					$delete_footer = "";
+					$card_border = "border-secondary-subtle";
 					if ((function_exists('style_at_limit')) && (style_at_limit($row_log_confirmed['brewCategorySort'],$row_log_confirmed['brewSubCategory']))) {
-						$cat_full_note = "<br><span class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit. Please delete this entry before paying &mdash; if it does get processed for payment, it will be removed and your entry fee refunded.</span>";
 						$any_cat_full = true;
 						$cat_full_entries[] = $entry_no;
+						$card_border = "border-danger-subtle";
+						$cat_full_note = "<div class=\"mt-2 small text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit. Please delete this entry before paying &mdash; if it does get processed for payment, it will be removed and your entry fee refunded.</div>";
+						// Same delete action and eligibility as the My Entries trash control.
+						$del_ok = ((($entry_window_open_calendar == 1) && ($row_log_confirmed['brewReceived'] == 0)) || (($entry_window_open_calendar != 1) && ($row_log_confirmed['brewReceived'] == 0) && (time() < $entry_edit_deadline)));
+						if (($del_ok) && (!$judging_started)) {
+							$del_url = $base_url."includes/process.inc.php?section=".$section."&amp;go=".$go."&amp;dbTable=".$brewing_db_table."&amp;action=delete&amp;id=".$row_log_confirmed['id'];
+							$delete_footer = sprintf("<div class=\"card-footer text-center\" style=\"border:none; background-color:inherit;\"><a class=\"btn btn-sm btn-outline-danger hide-loader\" role=\"button\" data-confirm-title=\"%s\" data-confirm-cancel=\"%s\" data-confirm-proceed=\"%s\" href=\"%s\" data-confirm=\"%s %s? %s.\"><i class=\"fa fa-trash-can me-1\"></i>Delete this entry</a></div>",$label_please_confirm,$label_cancel,$label_delete,$del_url,$label_delete,$entry_name,$label_undone);
+						}
 					}
-					$primary_page_info .= sprintf("<li class=\"mb-1\">%s #%s: <strong>%s</strong><small class=\"ms-2 text-muted\"><em>%s</em></small>%s</li>",$label_entry,$entry_no,$entry_name,$style,$cat_full_note);
+					$primary_page_info .= "<div class=\"col\">";
+					$primary_page_info .= "<div class=\"card h-100 bg-light-subtle ".$card_border."\">";
+					$primary_page_info .= "<div class=\"card-header bg-dark border-dark pt-3 pb-3\"><span class=\"text-white fs-5 fw-bolder\">".$entry_name."</span></div>";
+					$primary_page_info .= "<div class=\"card-header bg-secondary-subtle pt-2 pb-2\"><span class=\"fs-6 fw-bold text-secondary-emphasis\">".$style."</span></div>";
+					$primary_page_info .= "<div class=\"card-body\"><small><ul class=\"list-unstyled mb-0\">";
+					$primary_page_info .= sprintf("<li><strong>%s:</strong> #%s</li>",$label_entry_number,$entry_no);
+					$primary_page_info .= sprintf("<li><strong>%s:</strong> %s</li>",$label_paid,yes_no($row_log_confirmed['brewPaid'],$base_url,4));
+					$primary_page_info .= "</ul></small>".$cat_full_note."</div>";
+					$primary_page_info .= $delete_footer;
+					$primary_page_info .= "</div></div>";
 					$entries .= sprintf("%06s",$row_log_confirmed['id']).", ";
 					$return_entries .= $row_log_confirmed['id']."-";
 				}
 			}
-		$primary_page_info .= "</ul>";
+		$primary_page_info .= "</div>";
 	}
 
 	// Render-time gate: if any unpaid confirmed entry sits in a category that has
