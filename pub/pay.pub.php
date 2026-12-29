@@ -100,7 +100,14 @@ else {
 					if ($_SESSION['style_set_no_numbering']) $style = $row_log_confirmed['brewStyle'];
 					else $style = sprintf("%s%s &ndash; %s",$row_log_confirmed['brewCategory'],$row_log_confirmed['brewSubCategory'],$row_log_confirmed['brewStyle']);
 					$entry_no = sprintf("%06s",$row_log_confirmed['id']);
-					$primary_page_info .= sprintf("<li class=\"mb-1\">%s #%s: <strong>%s</strong><small class=\"ms-2 text-muted\"><em>%s</em></small></li>",$label_entry,$entry_no,$entry_name,$style);
+					// Flag an unpaid entry whose category has hit its paid limit. The
+					// payment total and PayPal button are unchanged (the fee math is
+					// not touched) - this only warns the brewer, at the point of
+					// payment, that this entry can't win a slot and should be deleted
+					// before paying, matching the notice on the My Entries list.
+					$cat_full_note = "";
+					if ((function_exists('style_at_limit')) && (style_at_limit($row_log_confirmed['brewCategorySort'],$row_log_confirmed['brewSubCategory']))) $cat_full_note = "<br><span class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit. Please delete this entry before paying &mdash; if it does get processed for payment, it will be removed and your entry fee refunded.</span>";
+					$primary_page_info .= sprintf("<li class=\"mb-1\">%s #%s: <strong>%s</strong><small class=\"ms-2 text-muted\"><em>%s</em></small>%s</li>",$label_entry,$entry_no,$entry_name,$style,$cat_full_note);
 					$entries .= sprintf("%06s",$row_log_confirmed['id']).", ";
 					$return_entries .= $row_log_confirmed['id']."-";
 				}
