@@ -29,6 +29,8 @@ $unconfirmed = array_sum(entries_unconfirmed($_SESSION['user_id']));
 $warning1 = "";
 $warning2 = "";
 $warning3 = "";
+$any_cat_full = false;
+$cat_full_entries = array();
 $primary_page_info = "";
 $header1_0 = "";
 $header1_1 = "";
@@ -106,13 +108,28 @@ else {
 					// payment, that this entry can't win a slot and should be deleted
 					// before paying, matching the notice on the My Entries list.
 					$cat_full_note = "";
-					if ((function_exists('style_at_limit')) && (style_at_limit($row_log_confirmed['brewCategorySort'],$row_log_confirmed['brewSubCategory']))) $cat_full_note = "<br><span class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit. Please delete this entry before paying &mdash; if it does get processed for payment, it will be removed and your entry fee refunded.</span>";
+					if ((function_exists('style_at_limit')) && (style_at_limit($row_log_confirmed['brewCategorySort'],$row_log_confirmed['brewSubCategory']))) {
+						$cat_full_note = "<br><span class=\"text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit. Please delete this entry before paying &mdash; if it does get processed for payment, it will be removed and your entry fee refunded.</span>";
+						$any_cat_full = true;
+						$cat_full_entries[] = $entry_no;
+					}
 					$primary_page_info .= sprintf("<li class=\"mb-1\">%s #%s: <strong>%s</strong><small class=\"ms-2 text-muted\"><em>%s</em></small>%s</li>",$label_entry,$entry_no,$entry_name,$style,$cat_full_note);
 					$entries .= sprintf("%06s",$row_log_confirmed['id']).", ";
 					$return_entries .= $row_log_confirmed['id']."-";
 				}
 			}
 		$primary_page_info .= "</ul>";
+	}
+
+	// Render-time gate: if any unpaid confirmed entry sits in a category that has
+	// reached its paid-entry limit, hold payment and tell the brewer to delete that
+	// entry first. The PayPal button below is disabled to match. The authoritative
+	// stop is server-side in process_paypal.inc.php - a brewer could re-enable a
+	// disabled button, but not bypass that check. Fee math is untouched.
+	if ($any_cat_full) {
+		$cat_full_list = implode(", #", $cat_full_entries);
+		if (count($cat_full_entries) == 1) $warning3 .= sprintf("<div class=\"alert alert-danger\"><span class=\"fa fa-lg fa-exclamation-circle me-1\"></span> <strong>Payment is on hold.</strong> %s #%s is in a category that has reached its paid-entry limit. Please delete that %s before paying &mdash; a fee cannot secure a slot in a full category.</div>",$label_entry,$cat_full_list,strtolower($label_entry));
+		else $warning3 .= sprintf("<div class=\"alert alert-danger\"><span class=\"fa fa-lg fa-exclamation-circle me-1\"></span> <strong>Payment is on hold.</strong> These %s are in a category that has reached its paid-entry limit: #%s. Please delete them before paying &mdash; a fee cannot secure a slot in a full category.</div>",strtolower($label_entries),$cat_full_list);
 	}
 
 	if ((isset($_SESSION['prefsPaypalIPN'])) && ($_SESSION['prefsPaypalIPN'] == 1))  $return = $base_url."index.php?section=list&msg=13";
@@ -243,7 +260,8 @@ else {
 			$page_info4 .= "<div class=\"col-sm-12 col-md-4\">";
 			$page_info4 .= "<div class=\"d-grid\">";
 			$page_info4 .= "<input type=\"hidden\" name=\"bn\" value=\"PP-BuyNowBF:btn_paynowCC_LG.gif:NonHosted\">\n";
-			$page_info4 .= "<button type=\"button\" name=\"btn\" id=\"submitBtn\" data-bs-toggle=\"modal\" data-bs-target=\"#confirm-submit\" class=\"btn btn-primary\"/><i class=\"fa-brands fa-paypal me-2\"></i>".$label_pay_with_paypal."</button>\n";
+			if ($any_cat_full) $page_info4 .= "<button type=\"button\" class=\"btn btn-secondary\" disabled><i class=\"fa-brands fa-paypal me-2\"></i>".$label_pay_with_paypal."</button>\n";
+			else $page_info4 .= "<button type=\"button\" name=\"btn\" id=\"submitBtn\" data-bs-toggle=\"modal\" data-bs-target=\"#confirm-submit\" class=\"btn btn-primary\"/><i class=\"fa-brands fa-paypal me-2\"></i>".$label_pay_with_paypal."</button>\n";
 			$page_info4 .= "</div>";
 			$page_info4 .= "</div>";
 			$page_info4 .= "<div class=\"col-sm-12 col-md-8\">";
@@ -288,6 +306,7 @@ else {
 		echo $header1_0;
 		echo $warning1;
 		echo $warning2;
+		echo $warning3;
 		echo $primary_page_info;
 		echo "<div class=\"d-print-none\">";
 		echo $header1_7;
