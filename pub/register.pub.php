@@ -71,7 +71,12 @@ else { // THIS ELSE ENDS at the end of the script
 		$country_select = "";
 		foreach ($countries as $country) {
 			$country_select .= "<option value=\"".$country."\" ";
-			if (($msg != "default") && (isset($_COOKIE['brewerCountry'])) && ($_COOKIE['brewerCountry'] == $country)) $country_select .= "SELECTED";
+			// Repopulating after a form error: keep the brewer's prior choice.
+			if (($msg != "default") && (isset($_COOKIE['brewerCountry']))) { if ($_COOKIE['brewerCountry'] == $country) $country_select .= "SELECTED"; }
+			// Editing an existing record: keep the saved country.
+			elseif (($action == "edit") && (isset($row_brewer['brewerCountry']))) { if ($row_brewer['brewerCountry'] == $country) $country_select .= "SELECTED"; }
+			// Fresh registration form: default to United States (nearly all entrants are US-based).
+			elseif ($country == "United States") $country_select .= "SELECTED";
 			$country_select .= ">";
 			$country_select .= $country."</option>\n";
      	}
