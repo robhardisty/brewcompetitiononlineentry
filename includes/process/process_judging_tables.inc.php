@@ -123,9 +123,9 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 		if ((!empty($tableEntryLimit)) && (!empty($tableStyles))) {
 
-			// Call established function to get total entry count of the 
+			// Call established function to get the PAID entry count of the 
 			// table's defined styles.
-			$total_table_entries = get_table_info(1,"count_total",$id,"current","default",$base_url);
+			$total_table_entries = get_table_info(1,"count_paid",$id,"current","default",$base_url);
 
 			// If the total entries for that table are at or beyond limit,
 			// designate each style at the table as "at limit" (true) in the styles
@@ -513,9 +513,9 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 		if ((!empty($tableEntryLimit)) && (!empty($tableStyles))) {
 
-			// Call established function to get total entry count of the 
+			// Call established function to get the PAID entry count of the 
 			// table's defined styles.
-			$total_table_entries = get_table_info(1,"count_total",$id,"current","default",$base_url);
+			$total_table_entries = get_table_info(1,"count_paid",$id,"current","default",$base_url);
 
 			// If the total entries for that table are at or beyond limit,
 			// designate each style at the table as "at limit" (true) in the styles

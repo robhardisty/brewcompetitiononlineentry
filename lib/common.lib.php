@@ -1618,6 +1618,26 @@ function total_not_paid_brewer($bid) {
 	return $total_not_paid;
 }
 
+/**
+ * Whether an entry's style/category has reached its table/medal-group entry
+ * limit (brewStyleAtLimit, set by table_limit() when a table hits its limit in
+ * PAID entries). Matched by the entry's own brewCategorySort + brewSubCategory,
+ * returning TRUE if any matching style row is flagged at-limit. Used to tell a
+ * brewer a category is full and to keep them from paying into it. Only ever
+ * TRUE in Tables Planning Mode, where table entry limits are active.
+ */
+function style_at_limit($brewCategorySort, $brewSubCategory) {
+	require(CONFIG.'config.php');
+	$db_conn = new MysqliDb($connection);
+
+	$db_conn->where('brewStyleGroup', $brewCategorySort);
+	$db_conn->where('brewStyleNum', $brewSubCategory);
+	$db_conn->where('brewStyleAtLimit', 1);
+	$row = $db_conn->getOne($prefix."styles", "COUNT(*) as 'count'");
+
+	return (($row) && ($row['count'] > 0));
+}
+
 function total_paid_received($go,$id,$archive="") {
 	require(CONFIG.'config.php');
 	$db_conn = new MysqliDb($connection);
@@ -2328,6 +2348,43 @@ function get_table_info($input,$method,$table_id,$db_table,$param,$base_url="") 
 
 		$d = array_sum($c);
 		return $d;
+
+	}
+
+	// Get count of PAID entries at the table (brewPaid=1), across the table's
+	// styles. Mirrors count_total but counts only paid entries, regardless of
+	// received status - used by table_limit() so a table/medal-group closes
+	// when it reaches its limit in PAID entries (not paid+unpaid). This is what
+	// lets unpaid entries sit without blocking others: only paying fills a slot.
+	if (($method == "count_paid") && ($param == "default")) {
+
+		$c = array();
+
+		if (!empty($row_table)) {
+
+			$a = explode(",", $row_table['tableStyles']);
+
+			foreach ($a as $value) {
+
+				$db_conn->where('id', $value);
+				$row_styles = $db_conn->getOne($styles_db_table, "brewStyleGroup,brewStyleNum");
+
+				if ($row_styles) {
+
+					$db_conn->where('brewCategorySort', $row_styles['brewStyleGroup']);
+					$db_conn->where('brewSubCategory', $row_styles['brewStyleNum']);
+					$db_conn->where('brewPaid', '1');
+					$row_style_count = $db_conn->getOne($brewing_db_table, "COUNT(*) as count");
+
+					if ((isset($row_style_count['count'])) && ($row_style_count['count'] > 0)) $c[] = $row_style_count['count'];
+
+				}
+
+			}
+
+		}
+
+		return array_sum($c);
 
 	}
 

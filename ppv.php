@@ -171,6 +171,7 @@ if (($row_prefs) && ($row_prefs['prefsPaypalIPN'] == "1")) {
 				$update_table = $prefix."brewing";
 				$data_paid = array(
 					'brewPaid' => 1,
+					'brewPaidDate' => date('Y-m-d H:i:s', time()),
 					'brewUpdated' => date('Y-m-d H:i:s', time())
 				);
 				$db_conn->where ('id', $value);
@@ -178,6 +179,26 @@ if (($row_prefs) && ($row_prefs['prefsPaypalIPN'] == "1")) {
 
 				$display_entry_no[$key] = sprintf("%.06s",$b[$key]);
 
+			}
+
+			// Marking these entries paid may have pushed a limited table/medal
+			// group to its paid-entry cap. Recompute each limited table's at-limit
+			// flag (brewStyleAtLimit) so the add-entry form closes the category to
+			// new entries. Tables Planning Mode only. An IPN callback runs with no
+			// user session, so read the planning flag from the DB (not $_SESSION),
+			// and table_limit() lives in process.lib.php, not loaded here.
+			$db_conn->where('id', 1);
+			$row_planning_ppv = $db_conn->getOne($prefix."judging_preferences", "jPrefsTablePlanning");
+			if (($row_planning_ppv) && ($row_planning_ppv['jPrefsTablePlanning'] == 1)) {
+				require_once(LIB.'process.lib.php');
+				$db_conn->where('tableEntryLimit IS NOT NULL');
+				$rows_tl_ppv = $db_conn->get($prefix."judging_tables", null, "tableStyles");
+				if (is_array($rows_tl_ppv)) {
+					foreach ($rows_tl_ppv as $row_tl_ppv) {
+						$tl_ids_ppv = explode(",", $row_tl_ppv['tableStyles']);
+						if ((!empty($tl_ids_ppv)) && (!empty($tl_ids_ppv[0]))) table_limit($tl_ids_ppv[0], 1);
+					}
+				}
 			}
 
 			$display_entry_numbers = implode(", ", $display_entry_no);

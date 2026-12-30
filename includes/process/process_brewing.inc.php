@@ -518,6 +518,23 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 	if ($action == "add") {
 
+		// Server-side enforcement of the per-table/medal-group PAID cap. The add
+		// form only DISABLES an at-limit style in the dropdown, which is a UI hint
+		// that can be stale if a payment filled the category after the page loaded
+		// (or be bypassed). Re-check here authoritatively: recompute the chosen
+		// style's table from the live paid count - which also refreshes
+		// brewStyleAtLimit - and refuse the entry if the category is already full.
+		if (($row_table_planning['jPrefsTablePlanning'] == 1) && (!empty($row_style_name['id']))) {
+			table_limit($row_style_name['id'], 1);
+			if (style_at_limit($styleFix, $style[1])) {
+				$insertGoTo = $base_url."index.php?section=list&msg=17";
+				$insertGoTo = prep_redirect_link($insertGoTo);
+				$redirect_go_to = sprintf("Location: %s", $insertGoTo);
+				header($redirect_go_to);
+				exit();
+			}
+		}
+
 		if ($row_user['userLevel'] <= 1) {
 
 			$db_conn->where("uid", $_POST['brewBrewerID']);
@@ -556,6 +573,21 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 
 		}
 
+		// brewPaidDate: stamp the moment an entry becomes paid, preserve the
+		// original stamp on later edits of an already-paid entry (so it keeps
+		// reflecting WHEN it was paid, not when it was last touched), and leave
+		// it NULL while unpaid. Used to identify entries paid after a category
+		// filled, for refunds.
+		$brewPaidDate = NULL;
+		if ($brewPaid == 1) {
+			$brewPaidDate = date('Y-m-d H:i:s', time());
+			if (($action == "edit") && (!empty($id))) {
+				$db_conn->where("id", $id);
+				$row_prior_paid = $db_conn->getOne($prefix."brewing", "brewPaid,brewPaidDate");
+				if (($row_prior_paid) && ($row_prior_paid['brewPaid'] == 1) && (!empty($row_prior_paid['brewPaidDate']))) $brewPaidDate = $row_prior_paid['brewPaidDate'];
+			}
+		}
+
 		$update_table = $prefix."brewing";
 		$data = array(
 			'brewName' => blank_to_null($brewName),
@@ -572,6 +604,7 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 			'brewBrewerFirstName' => blank_to_null($brewBrewerFirstName),
 			'brewBrewerLastName' => blank_to_null($brewBrewerLastName),
 			'brewPaid' => blank_to_null($brewPaid),
+			'brewPaidDate' => blank_to_null($brewPaidDate),
 			'brewInfoOptional' => blank_to_null($brewInfoOptional),
 			'brewAdminNotes' => blank_to_null($brewAdminNotes),
 			'brewStaffNotes' => blank_to_null($brewStaffNotes),
@@ -849,6 +882,20 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 	} // end if ($action == "add")
 
 	if ($action == "edit") {
+
+		// Same PAID-cap guard as the add path, but only when the edit moves the
+		// entry INTO a different style (category change) - editing an entry that
+		// is already in a full category must still be allowed.
+		if (($row_table_planning['jPrefsTablePlanning'] == 1) && (!empty($row_style_name['id'])) && (isset($_POST['brewEditStyle'])) && ($_POST['brewStyle'] != $_POST['brewEditStyle'])) {
+			table_limit($row_style_name['id'], 1);
+			if (style_at_limit($styleFix, $style[1])) {
+				$insertGoTo = $base_url."index.php?section=list&msg=17";
+				$insertGoTo = prep_redirect_link($insertGoTo);
+				$redirect_go_to = sprintf("Location: %s", $insertGoTo);
+				header($redirect_go_to);
+				exit();
+			}
+		}
 
 		// Before processing the edit, determine the style of the entry
 		// as stored in the DB

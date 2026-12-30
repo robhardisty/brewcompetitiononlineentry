@@ -124,6 +124,9 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 					'brewBoxNum' => blank_to_null($box_number),
 					'brewPaid' => blank_to_null($paid)
 				);			
+				// Stamp the paid-date only on a 0->1 transition, so an entry
+				// already paid keeps its original paid time (see process_brewing).
+				if (($paid == 1) && ($row_enum['brewPaid'] != 1)) $data['brewPaidDate'] = date('Y-m-d H:i:s');
 				$db_conn->where ('id', $eid);
 				$result = $db_conn->update ($update_table, $data);
 				if (!$result) {
@@ -136,6 +139,22 @@ if ((isset($_SERVER['HTTP_REFERER'])) && ((isset($_SESSION['loginUsername'])) &&
 		} // end if ($_POST['eid'.$id] != "")
 
 	} // end foreach
+
+	// Checking in may have marked entries paid above, which changes a table's
+	// paid count - refresh each limited table's at-limit flag (brewStyleAtLimit)
+	// so the add-entry form reflects it. Tables Planning Mode only. table_limit()
+	// lives in process.lib.php, not loaded here, so pull it in explicitly.
+	if ((isset($_SESSION['jPrefsTablePlanning'])) && ($_SESSION['jPrefsTablePlanning'] == 1)) {
+		require_once(LIB.'process.lib.php');
+		$db_conn->where('tableEntryLimit IS NOT NULL');
+		$rows_tl_bc = $db_conn->get($prefix."judging_tables", null, "tableStyles");
+		if (is_array($rows_tl_bc)) {
+			foreach ($rows_tl_bc as $row_tl_bc) {
+				$tl_ids_bc = explode(",", $row_tl_bc['tableStyles']);
+				if ((!empty($tl_ids_bc)) && (!empty($tl_ids_bc[0]))) table_limit($tl_ids_bc[0], 1);
+			}
+		}
+	}
 
 	$_SESSION['barcode_entry_list'] = $entries_updated;
 	$_SESSION['flag_jnum'] = $flag_jnum;

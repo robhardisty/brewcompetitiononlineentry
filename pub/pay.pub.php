@@ -29,6 +29,8 @@ $unconfirmed = array_sum(entries_unconfirmed($_SESSION['user_id']));
 $warning1 = "";
 $warning2 = "";
 $warning3 = "";
+$any_cat_full = false;
+$cat_full_entries = array();
 $primary_page_info = "";
 $header1_0 = "";
 $header1_1 = "";
@@ -92,7 +94,7 @@ else {
 		$primary_page_info .= sprintf("<i class=\"me-1 fa fa-fw fa-lg fa-exclamation-circle text-danger-emphasis\"></i>  %s <strong class=\" text-danger-emphasis\">%s %s ",$pay_text_011,$total_not_paid,$pay_text_012);
 		if ($total_not_paid == "1") $primary_page_info .= sprintf("%s</strong>:",strtolower($label_entry)); else $primary_page_info .= sprintf("%s</strong>:",strtolower($label_entries));
 		$primary_page_info .= "</small></p>";
-		$primary_page_info .= "<ul class=\"ms-5 list-unstyled\">";
+		$primary_page_info .= "<div class=\"row row-cols-1 row-cols-md-2 g-3 ms-1 mb-2\">";
 			foreach ($rows_log_confirmed as $row_log_confirmed) {
 				if ($row_log_confirmed['brewPaid'] != "1") {
 					$entry_name = html_entity_decode($row_log_confirmed['brewName'],ENT_QUOTES|ENT_XML1,"UTF-8");
@@ -100,12 +102,56 @@ else {
 					if ($_SESSION['style_set_no_numbering']) $style = $row_log_confirmed['brewStyle'];
 					else $style = sprintf("%s%s &ndash; %s",$row_log_confirmed['brewCategory'],$row_log_confirmed['brewSubCategory'],$row_log_confirmed['brewStyle']);
 					$entry_no = sprintf("%06s",$row_log_confirmed['id']);
-					$primary_page_info .= sprintf("<li class=\"mb-1\">%s #%s: <strong>%s</strong><small class=\"ms-2 text-muted\"><em>%s</em></small></li>",$label_entry,$entry_no,$entry_name,$style);
+					// Flag an unpaid entry whose category has hit its paid limit. The
+					// payment total and PayPal button are unchanged (the fee math is
+					// not touched) - this only warns the brewer, at the point of
+					// payment, that this entry can't win a slot and should be deleted
+					// before paying, matching the notice on the My Entries list.
+					// Each unpaid entry is its own card, so a Delete action is tied
+					// unambiguously to one entry (not a single trash under the whole list).
+					// Only an at-limit entry gets a Delete button; the others are ones the
+					// brewer means to pay for. Fee math is untouched - display + a delete link.
+					$cat_full_note = "";
+					$delete_footer = "";
+					$card_border = "border-secondary-subtle";
+					if ((function_exists('style_at_limit')) && (style_at_limit($row_log_confirmed['brewCategorySort'],$row_log_confirmed['brewSubCategory']))) {
+						$any_cat_full = true;
+						$cat_full_entries[] = $entry_no;
+						$card_border = "border-danger-subtle";
+						$cat_full_note = "<div class=\"mt-2 small text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit, so this entry can no longer be paid for. Please delete it to pay for your other entries.</div>";
+						// Same delete action and eligibility as the My Entries trash control.
+						$del_ok = ((($entry_window_open_calendar == 1) && ($row_log_confirmed['brewReceived'] == 0)) || (($entry_window_open_calendar != 1) && ($row_log_confirmed['brewReceived'] == 0) && (time() < $entry_edit_deadline)));
+						if (($del_ok) && (!$judging_started)) {
+							$del_url = $base_url."includes/process.inc.php?section=".$section."&amp;go=".$go."&amp;dbTable=".$brewing_db_table."&amp;action=delete&amp;id=".$row_log_confirmed['id'];
+							$delete_footer = sprintf("<div class=\"card-footer text-center\" style=\"border:none; background-color:inherit;\"><a class=\"btn btn-sm btn-outline-danger hide-loader\" role=\"button\" data-confirm-title=\"%s\" data-confirm-cancel=\"%s\" data-confirm-proceed=\"%s\" href=\"%s\" data-confirm=\"%s %s? %s.\"><i class=\"fa fa-trash-can me-1\"></i>Delete this entry</a></div>",$label_please_confirm,$label_cancel,$label_delete,$del_url,$label_delete,$entry_name,$label_undone);
+						}
+					}
+					$primary_page_info .= "<div class=\"col\">";
+					$primary_page_info .= "<div class=\"card h-100 bg-light-subtle ".$card_border."\">";
+					$primary_page_info .= "<div class=\"card-header bg-dark border-dark pt-3 pb-3\"><span class=\"text-white fs-5 fw-bolder\">".$entry_name."</span></div>";
+					$primary_page_info .= "<div class=\"card-header bg-secondary-subtle pt-2 pb-2\"><span class=\"fs-6 fw-bold text-secondary-emphasis\">".$style."</span></div>";
+					$primary_page_info .= "<div class=\"card-body\"><small><ul class=\"list-unstyled mb-0\">";
+					$primary_page_info .= sprintf("<li><strong>%s:</strong> #%s</li>",$label_entry_number,$entry_no);
+					$primary_page_info .= sprintf("<li><strong>%s:</strong> %s</li>",$label_paid,yes_no($row_log_confirmed['brewPaid'],$base_url,4));
+					$primary_page_info .= "</ul></small>".$cat_full_note."</div>";
+					$primary_page_info .= $delete_footer;
+					$primary_page_info .= "</div></div>";
 					$entries .= sprintf("%06s",$row_log_confirmed['id']).", ";
 					$return_entries .= $row_log_confirmed['id']."-";
 				}
 			}
-		$primary_page_info .= "</ul>";
+		$primary_page_info .= "</div>";
+	}
+
+	// Render-time gate: if any unpaid confirmed entry sits in a category that has
+	// reached its paid-entry limit, hold payment and tell the brewer to delete that
+	// entry first. The PayPal button below is disabled to match. The authoritative
+	// stop is server-side in process_paypal.inc.php - a brewer could re-enable a
+	// disabled button, but not bypass that check. Fee math is untouched.
+	if ($any_cat_full) {
+		$cat_full_list = implode(", #", $cat_full_entries);
+		if (count($cat_full_entries) == 1) $warning3 .= sprintf("<div class=\"alert alert-danger\"><span class=\"fa fa-lg fa-exclamation-circle me-1\"></span> <strong>Payment is on hold.</strong> %s #%s is in a category that has reached its paid-entry limit. Please delete that %s before paying &mdash; a fee cannot secure a slot in a full category.</div>",$label_entry,$cat_full_list,strtolower($label_entry));
+		else $warning3 .= sprintf("<div class=\"alert alert-danger\"><span class=\"fa fa-lg fa-exclamation-circle me-1\"></span> <strong>Payment is on hold.</strong> These %s are in a category that has reached its paid-entry limit: #%s. Please delete them before paying &mdash; a fee cannot secure a slot in a full category.</div>",strtolower($label_entries),$cat_full_list);
 	}
 
 	if ((isset($_SESSION['prefsPaypalIPN'])) && ($_SESSION['prefsPaypalIPN'] == 1))  $return = $base_url."index.php?section=list&msg=13";
@@ -236,7 +282,8 @@ else {
 			$page_info4 .= "<div class=\"col-sm-12 col-md-4\">";
 			$page_info4 .= "<div class=\"d-grid\">";
 			$page_info4 .= "<input type=\"hidden\" name=\"bn\" value=\"PP-BuyNowBF:btn_paynowCC_LG.gif:NonHosted\">\n";
-			$page_info4 .= "<button type=\"button\" name=\"btn\" id=\"submitBtn\" data-bs-toggle=\"modal\" data-bs-target=\"#confirm-submit\" class=\"btn btn-primary\"/><i class=\"fa-brands fa-paypal me-2\"></i>".$label_pay_with_paypal."</button>\n";
+			if ($any_cat_full) $page_info4 .= "<button type=\"button\" class=\"btn btn-secondary\" disabled><i class=\"fa-brands fa-paypal me-2\"></i>".$label_pay_with_paypal."</button>\n";
+			else $page_info4 .= "<button type=\"button\" name=\"btn\" id=\"submitBtn\" data-bs-toggle=\"modal\" data-bs-target=\"#confirm-submit\" class=\"btn btn-primary\"/><i class=\"fa-brands fa-paypal me-2\"></i>".$label_pay_with_paypal."</button>\n";
 			$page_info4 .= "</div>";
 			$page_info4 .= "</div>";
 			$page_info4 .= "<div class=\"col-sm-12 col-md-8\">";
@@ -281,6 +328,7 @@ else {
 		echo $header1_0;
 		echo $warning1;
 		echo $warning2;
+		echo $warning3;
 		echo $primary_page_info;
 		echo "<div class=\"d-print-none\">";
 		echo $header1_7;

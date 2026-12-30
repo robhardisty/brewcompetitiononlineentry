@@ -254,6 +254,8 @@ switch($section) {
 		elseif ($msg == "14") $output = sprintf("<strong>%s</strong>",$header_text_028);
 		elseif ($msg == "15") $output = sprintf("<strong>%s</strong>",$header_text_029);
 		elseif ($msg == "16") $output = sprintf("<strong>%s</strong>",$header_text_030);
+		elseif ($msg == "17") $output = sprintf("<strong>%s</strong> %s",$header_text_120,$header_text_048); // Category at its entry limit (warning)
+		elseif ($msg == "21") $output = sprintf("<strong>%s</strong> %s",$header_text_121,$header_text_122); // Payment held - entry in a full category (danger)
 		else $output = "";
 	break;
 
