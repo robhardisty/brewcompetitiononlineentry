@@ -1258,6 +1258,16 @@ if ($go == "default") {  ?>
 <script type="text/javascript">
 	$("#brewerStaffFields").hide();
 	$("#staff-help").hide();
+
+	// Reveal the address/state fields when a country is already selected on load
+	// (our US default, or an edit-mode saved value). registration_checks.min.js
+	// only shows #address-fields and sets the state field required inside the
+	// #brewerCountry change handler, which does not fire for a pre-selected value,
+	// so trigger it once here. Without this, the hidden+required address fields
+	// fail validation with nothing visibly marked.
+	$(function () {
+		if ($("#brewerCountry").val()) { $("#brewerCountry").trigger("change"); }
+	});
 	
   	$(function () {
   		$('#user_screen_name').focus();
