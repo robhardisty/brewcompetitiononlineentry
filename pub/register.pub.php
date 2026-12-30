@@ -71,7 +71,12 @@ else { // THIS ELSE ENDS at the end of the script
 		$country_select = "";
 		foreach ($countries as $country) {
 			$country_select .= "<option value=\"".$country."\" ";
-			if (($msg != "default") && (isset($_COOKIE['brewerCountry'])) && ($_COOKIE['brewerCountry'] == $country)) $country_select .= "SELECTED";
+			// Repopulating after a form error: keep the brewer's prior choice.
+			if (($msg != "default") && (isset($_COOKIE['brewerCountry']))) { if ($_COOKIE['brewerCountry'] == $country) $country_select .= "SELECTED"; }
+			// Editing an existing record: keep the saved country.
+			elseif (($action == "edit") && (isset($row_brewer['brewerCountry']))) { if ($row_brewer['brewerCountry'] == $country) $country_select .= "SELECTED"; }
+			// Fresh registration form: default to United States (nearly all entrants are US-based).
+			elseif ($country == "United States") $country_select .= "SELECTED";
 			$country_select .= ">";
 			$country_select .= $country."</option>\n";
      	}
@@ -758,7 +763,16 @@ if ($go == "default") {  ?>
     </div>
 
 	<section id="proAm">
-	    <?php if ($_SESSION['prefsProEdition'] == 0) { ?>
+	    <?php 
+	     /*
+	      * TEMPORARY (2026-12-30): Das Braumeisterstueck has no Pro-Am competition. The
+	      * Pro-Am question is hard-disabled here so participants don't infer a Pro-Am
+	      * exists simply because we asked. Forcing the hidden-default branch below still
+	      * submits brewerProAm=0 so the backend receives a valid value.
+	      * Original condition: if ($_SESSION['prefsProEdition'] == 0)
+	      * TODO: replace this hardcode with an admin-controlled toggle. See TODO.md.
+	      */
+	     if (false) { ?>
 	    <div class="mb-3 row">
 	        <label for="" class="col-xs-12 col-sm-3 col-lg-2 col-form-label"><strong><?php echo $label_pro_am; ?></strong></label>
 	        <div class="col-xs-12 col-sm-9 col-lg-10">
@@ -788,6 +802,15 @@ if ($go == "default") {  ?>
 	</section>
 
 	<section id="aha-number">
+	    <?php
+	    /*
+	     * TEMPORARY (2026-12-30): The AHA membership number is only needed for Pro-Am, which
+	     * Das Braumeisterstueck does not run (the Pro-Am question is disabled too). This field
+	     * is hard-disabled; the else branch submits an empty brewerAHA so the backend still
+	     * receives a value.
+	     * TODO: restore this (or make it an admin toggle) if a Pro-Am is ever offered. See TODO.md.
+	     */
+	    if (false) { ?>
 	    <div class="mb-3 row">
 	        <label for="brewerAHA" class="col-xs-12 col-sm-3 col-lg-2 col-form-label"><strong><?php echo $label_aha_number; ?></strong></label>
 	        <div class="col-xs-12 col-sm-9 col-lg-10">
@@ -795,6 +818,9 @@ if ($go == "default") {  ?>
 	            <div id="ahaProAmText" class="help-block"><?php echo $register_text_033; ?></div>
 	        </div>
 	    </div>
+	    <?php } else { ?>
+	    <input type="hidden" name="brewerAHA" value="">
+	    <?php } ?>
 	</section>
 	<?php if ($_SESSION['prefsMHPDisplay'] == 1) { ?>
 	<section id="mhp-number">

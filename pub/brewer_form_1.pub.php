@@ -38,6 +38,14 @@ if ($_SESSION['prefsProEdition'] == 0) { ?>
     </div>
 </section>
 <section id="proAm">
+    <?php
+    /*
+     * TEMPORARY (2026-12-30): Das Braumeisterstueck has no Pro-Am competition. The
+     * Pro-Am question is hard-disabled so participants don't infer a Pro-Am exists.
+     * The hidden input in the else branch submits brewerProAm=0 (AHA/MHP stay visible).
+     * TODO: replace this hardcode with an admin-controlled toggle. See TODO.md.
+     */
+    if (false) { ?>
     <div class="mb-3 row">
         <label for="" class="col-xs-12 col-sm-3 col-lg-2 col-form-label"><strong><?php echo $label_pro_am; ?></strong></label>
         <div class="col-xs-12 col-sm-9 col-lg-10">
@@ -61,8 +69,20 @@ if ($_SESSION['prefsProEdition'] == 0) { ?>
             </div>
         </div>
     </div>
+    <?php } else { ?>
+    <input type="hidden" name="brewerProAm" value="0">
+    <?php } ?>
 </section>
 <section id="aha-number">
+    <?php
+    /*
+     * TEMPORARY (2026-12-30): The AHA membership number is only needed for Pro-Am, which
+     * Das Braumeisterstueck does not run (the Pro-Am question is disabled too). This field
+     * is hard-disabled; the else branch submits an empty brewerAHA so the backend still
+     * receives a value.
+     * TODO: restore this (or make it an admin toggle) if a Pro-Am is ever offered. See TODO.md.
+     */
+    if (false) { ?>
     <div class="mb-3 row">
         <label for="brewerAHA" class="col-xs-12 col-sm-3 col-lg-2 col-form-label"><strong><?php echo $label_aha_number; ?></strong></label>
         <div class="col-xs-12 col-sm-9 col-lg-10">
@@ -70,6 +90,9 @@ if ($_SESSION['prefsProEdition'] == 0) { ?>
             <div id="ahaProAmText" class="help-block"><?php echo $brewer_text_003; ?></div>
         </div>
     </div>
+    <?php } else { ?>
+    <input type="hidden" name="brewerAHA" value="">
+    <?php } ?>
 </section>
 <?php if ($_SESSION['prefsMHPDisplay'] == 1) { ?>
 <section id="mhp-number">
