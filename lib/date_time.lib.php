@@ -53,8 +53,34 @@ function get_timezone($offset) {
     );
 
 	$timezone = $timezones[$offset];
-	
+
 	return $timezone;
+
+}
+
+/**
+ * Return a short, DST-agnostic label for a timezone offset - e.g. "MT" for
+ * Mountain rather than PHP's MST/MDT, so displayed times read unambiguously
+ * year-round (an entrant seeing "MST" in January and "MDT" in July can't tell
+ * they mean the same wall clock). Keyed to the same offset values
+ * get_timezone() uses. Anything not listed returns "" so the caller can fall
+ * back to PHP's real abbreviation (DateTime::format('T')).
+ */
+function get_timezone_label($offset) {
+
+	$offset = number_format($offset,3);
+
+	$labels = array(
+		'-10.000' => 'HT',   // Hawaii
+		'-9.000'  => 'AKT',  // Alaska
+		'-8.000'  => 'PT',   // Pacific
+		'-7.000'  => 'MT',   // Mountain (Denver)
+		'-7.001'  => 'MT',   // Mountain (Arizona, no DST) - still Mountain to the reader
+		'-6.000'  => 'CT',   // Central
+		'-5.000'  => 'ET',   // Eastern
+	);
+
+	return isset($labels[$offset]) ? $labels[$offset] : "";
 
 }
 
@@ -147,6 +173,12 @@ function getTimeZoneDateTime($timezone_offset, $timestamp, $date_format, $time_f
 	$dt = new DateTime('@'.$timestamp);
 	$dt->setTimezone(new DateTimeZone($tz));
 
+	// Short, DST-agnostic label (e.g. "MT") for the display return formats
+	// below. Falls back to PHP's real abbreviation (MST/MDT/etc.) for any zone
+	// not in the generic map.
+	$tz_label = get_timezone_label($timezone_offset);
+	if ($tz_label === "") $tz_label = $dt->format('T');
+
 	switch($display_format) {
 
 		// Long Format
@@ -181,11 +213,15 @@ function getTimeZoneDateTime($timezone_offset, $timestamp, $date_format, $time_f
 	switch($return_format) {
 
 		case "date-time":
-			$return = $date." ".$time.", ".$dt->format('T');
+			$return = $date." ".$time.", ".$tz_label;
 		break;
 
 		case "date-time-no-gmt":
-			$return = $date." ".$time;
+			// Despite the name, this is a display format (the "no-gmt" meant no
+			// offset abbreviation). Entrants and admins read these times, so
+			// label them too - only "date-time-system" (form field values that
+			// round-trip back into storage) stays bare.
+			$return = $date." ".$time.", ".$tz_label;
 		break;
 
 		case "date-time-system":
@@ -197,7 +233,7 @@ function getTimeZoneDateTime($timezone_offset, $timestamp, $date_format, $time_f
 		break;
 
 		case "time-gmt":
-			$return = $time.", ".$dt->format('T');
+			$return = $time.", ".$tz_label;
 		break;
 
 		case "time":

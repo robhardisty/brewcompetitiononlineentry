@@ -539,7 +539,12 @@ function purge_entries($type, $interval) {
 	if ($type == "unconfirmed") {
 
 		$db_conn->where('brewConfirmed', '0');
-		if ($interval > 0) $db_conn->where('brewUpdated < DATE_SUB( NOW(), INTERVAL 1 DAY)');
+		// Threshold computed in PHP (pref timezone) rather than MySQL's NOW(),
+		// so the "older than 1 day" window is right even when MySQL's session
+		// timezone differs from the competition's - brewUpdated is written as a
+		// pref-tz wall string, so comparing it to a pref-tz threshold keeps both
+		// sides on the same clock. (Uses strtotime so it's a true calendar day.)
+		if ($interval > 0) $db_conn->where('brewUpdated', date('Y-m-d H:i:s', strtotime('-1 day')), '<');
 		$rows_check = $db_conn->get($prefix."brewing", null, "id");
 		$totalRows_check = $db_conn->count;
 
@@ -567,7 +572,10 @@ function purge_entries($type, $interval) {
 		elseif ($_SESSION['prefsStyleSet'] == "BJCP2026") $query_check = "SELECT a.id, a.brewUpdated, a.brewInfo, a.brewCategorySort, a.brewSubCategory FROM ".$prefix."brewing"." as a, ".$styles_db_table." as b WHERE a.brewCategorySort=b.brewStyleGroup AND a.brewSubCategory=b.brewStyleNum AND b.brewStyleReqSpec=1 AND (a.brewInfo IS NULL OR a.brewInfo='') AND (b.brewStyleVersion = 'BJCP2021' OR b.brewStyleVersion = 'BJCP2025' OR b.brewStyleVersion = 'BJCP2026')";
 		elseif ($_SESSION['prefsStyleSet'] == "AABC2025") $query_check = "SELECT a.id, a.brewUpdated, a.brewInfo, a.brewCategorySort, a.brewSubCategory FROM ".$prefix."brewing"." as a, ".$styles_db_table." as b WHERE a.brewCategorySort=b.brewStyleGroup AND a.brewSubCategory=b.brewStyleNum AND b.brewStyleReqSpec=1 AND (a.brewInfo IS NULL OR a.brewInfo='') AND (b.brewStyleVersion = 'AABC2022' OR b.brewStyleVersion = 'AABC2025')";
 		else { $query_check = "SELECT a.id, a.brewUpdated, a.brewInfo, a.brewCategorySort, a.brewSubCategory FROM ".$prefix."brewing"." as a, ".$styles_db_table." as b WHERE a.brewCategorySort=b.brewStyleGroup AND a.brewSubCategory=b.brewStyleNum AND b.brewStyleReqSpec=1 AND (a.brewInfo IS NULL OR a.brewInfo='') AND b.brewStyleVersion = ?"; $params_check[] = $_SESSION['prefsStyleSet']; }
-		if ($interval > 0) $query_check .=" AND a.brewUpdated < DATE_SUB( NOW(), INTERVAL 1 DAY)";
+		// See note in the "unconfirmed" block: PHP-side pref-tz threshold, bound
+		// as a parameter, instead of MySQL NOW() - correct regardless of the DB
+		// server's session timezone.
+		if ($interval > 0) { $query_check .= " AND a.brewUpdated < ?"; $params_check[] = date('Y-m-d H:i:s', strtotime('-1 day')); }
 		$rows_check = (!empty($params_check)) ? $db_conn->rawQuery($query_check, $params_check) : $db_conn->rawQuery($query_check);
 		$totalRows_check = $db_conn->count;
 
@@ -591,7 +599,9 @@ function purge_entries($type, $interval) {
 	if ($type == "unpaid") {
 
 		$db_conn->where("(brewPaid='0' OR brewPaid IS NULL)");
-		if ($interval > 0) $db_conn->where('brewUpdated < DATE_SUB( NOW(), INTERVAL 1 DAY)');
+		// PHP-side pref-tz threshold (see "unconfirmed" block) rather than MySQL
+		// NOW(), so the 1-day window is correct whatever the DB session timezone.
+		if ($interval > 0) $db_conn->where('brewUpdated', date('Y-m-d H:i:s', strtotime('-1 day')), '<');
 		$rows_check = $db_conn->get($prefix."brewing", null, "id");
 		$totalRows_check = $db_conn->count;
 
