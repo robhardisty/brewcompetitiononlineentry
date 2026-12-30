@@ -118,7 +118,7 @@ else {
 						$any_cat_full = true;
 						$cat_full_entries[] = $entry_no;
 						$card_border = "border-danger-subtle";
-						$cat_full_note = "<div class=\"mt-2 small text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit. Please delete this entry before paying &mdash; if it does get processed for payment, it will be removed and your entry fee refunded.</div>";
+						$cat_full_note = "<div class=\"mt-2 small text-danger-emphasis\"><i class=\"fa fa-sm fa-exclamation-triangle me-1\"></i>This category has reached its paid-entry limit, so this entry can no longer be paid for. Please delete it to pay for your other entries.</div>";
 						// Same delete action and eligibility as the My Entries trash control.
 						$del_ok = ((($entry_window_open_calendar == 1) && ($row_log_confirmed['brewReceived'] == 0)) || (($entry_window_open_calendar != 1) && ($row_log_confirmed['brewReceived'] == 0) && (time() < $entry_edit_deadline)));
 						if (($del_ok) && (!$judging_started)) {

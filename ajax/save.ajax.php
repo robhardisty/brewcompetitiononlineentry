@@ -133,6 +133,27 @@ if (($session_active) && ($_SESSION['userLevel'] <= 1) && ($referrer_ok)) {
 		if ($db_conn->update ($update_table, $data)) $status = 1;
 		else $error_type = 3; // SQL error
 
+		// Marking an entry paid/unpaid changes a category's paid count, so refresh
+		// the at-limit flag (brewStyleAtLimit) for every limited table. Mirrors the
+		// recompute on the PayPal IPN (ppv.php) and entry add/edit/delete paths.
+		// Gated on Tables Planning Mode via the DB value (not the session var, which
+		// is derived from judging_flights and unreliable here). table_limit() is in
+		// process.lib.php and counts PAID entries per limited table.
+		if (($go == "brewPaid") && ($status == 1)) {
+			$row_planning_sc = $db_conn->getOne($prefix."judging_preferences", "jPrefsTablePlanning");
+			if (($row_planning_sc) && ($row_planning_sc['jPrefsTablePlanning'] == 1)) {
+				require_once(LIB.'process.lib.php');
+				$db_conn->where('tableEntryLimit IS NOT NULL');
+				$rows_tl_sc = $db_conn->get($prefix."judging_tables", null, "tableStyles");
+				if (is_array($rows_tl_sc)) {
+					foreach ($rows_tl_sc as $row_tl_sc) {
+						$tl_ids_sc = explode(",", $row_tl_sc['tableStyles']);
+						if ((!empty($tl_ids_sc)) && (!empty($tl_ids_sc[0]))) table_limit($tl_ids_sc[0], 1);
+					}
+				}
+			}
+		}
+
 	} // END if ($action == "brewing")
 
 	if ($action == "styles") {
