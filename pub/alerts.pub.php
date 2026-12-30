@@ -380,8 +380,17 @@ else {
     $stacked_alert_msg_warning .= "<p class=\"mb-1\">".$alert_text_075."</p>";
   }
 
-  if (($steward_limit) && ($section == "register") && ($go == "steward")) { 
+  if (($steward_limit) && ($section == "register") && ($go == "steward")) {
     $stacked_alert_msg_warning .= "<p class=\"mb-1\">".$alert_text_079."</p>";
+  }
+
+  // Entrant account-registration FYI: explain the per-category paid-entry cap
+  // up front so a new registrant knows a category closes once its paid limit is
+  // reached, and that an unpaid entry in a filled category must be deleted
+  // before paying. Reuses the stacked blue "FYI" info alert mechanism.
+  if (($section == "register") && ($go == "entrant")) {
+    $alert_text_097 = "<strong>".$alert_text_095."</strong> ".$alert_text_096;
+    $stacked_alert_msg_info .= "<p class=\"mb-1\">".$alert_text_097."</p>";
   }
 
   // Scoresheet early-release notice - guests only, so logged-in entrants
