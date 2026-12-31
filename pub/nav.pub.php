@@ -107,6 +107,10 @@ if ($logged_in) {
 
 	            <?php } else { ?>
 
+	            	<?php // Obvious link back to the competition's main/marketing website (contest_info.contestHostWebsite). ?>
+	            	<?php if ((isset($_SESSION['contestHostWebsite'])) && ($_SESSION['contestHostWebsite'] != "")) { ?>
+	            	<a class="nav-item nav-link" href="<?php echo $_SESSION['contestHostWebsite']; ?>" target="_blank" rel="noopener noreferrer"><i class="fa fa-external-link me-1"></i><?php echo $label_main_site; ?></a>
+	            	<?php } ?>
 	            	<?php if (!$judging_started) { ?>
 	                <a class="nav-item nav-link" <?php echo $link_bs_target_toggle; ?> href="<?php echo $link_prefix; ?>#rules"><?php echo $label_rules; ?></a>
 	                <a class="nav-item nav-link" <?php echo $link_bs_target_toggle; ?> href="<?php echo $link_prefix; ?>#volunteers"><?php echo $label_volunteers; ?></a>

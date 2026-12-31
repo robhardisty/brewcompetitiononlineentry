@@ -408,6 +408,7 @@ $label_assignments = "Assignments";
 $label_letter = "Letter";
 $label_re_enter = "Re-Enter";
 $label_website = "Website";
+$label_main_site = "Main Competition Site";
 $label_place = "Place";
 $label_cheers = "Cheers";
 $label_count = "Count";

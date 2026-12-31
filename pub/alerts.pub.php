@@ -322,6 +322,14 @@ if ($logged_in) {
       //echo create_bs_alert("alert-add-edit-closed","warning","",$alert_message_closed,"fa-exclamation-circle","",TRUE);
     } 
   
+    // Paid-entry cap FYI on the Add Entry page - same notice shown on account registration
+    // (alerts.pub.php register/entrant branch). Keyed to the entrant-facing add form so brewers
+    // see the "only PAID entries count / a full style closes" caveat as they register entries.
+    if (($action == "add") && (isset($_SESSION['userLevel'])) && ($_SESSION['userLevel'] > 1)) {
+      $alert_text_097 = "<strong>".$alert_text_095."</strong> ".$alert_text_096;
+      $stacked_alert_msg_info .= "<p class=\"mb-1\">".$alert_text_097."</p>";
+    }
+
   } // end if ($section == "brew")
 
 } // end if ($logged_in) 
